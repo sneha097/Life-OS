@@ -10,6 +10,7 @@ import {
   pgPolicy,
   pgTable,
   text,
+  time,
   timestamp,
   unique,
   uniqueIndex,
@@ -42,6 +43,15 @@ export const transactionKind = pgEnum("transaction_kind", [
   "repay",
 ]);
 
+export const inputKind = pgEnum("input_kind", ["message", "file"]);
+
+export const obligationKind = pgEnum("obligation_kind", ["bill", "task"]);
+
+export const obligationStatus = pgEnum("obligation_status", [
+  "pending",
+  "done",
+]);
+
 const id = () => uuid().primaryKey().defaultRandom();
 const createdAt = () =>
   timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -65,7 +75,11 @@ export const inputs = pgTable(
   {
     id: id(),
     userId: userId(),
+    kind: inputKind().notNull().default("message"),
+    /** The message, or the name of the uploaded file. */
     rawText: text().notNull(),
+    /** Where the upload sits in Supabase Storage. */
+    filePath: text(),
     receivedAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },
@@ -122,6 +136,41 @@ export const entities = pgTable(
   ],
 );
 
+/** Anything due: bills to pay and things to remember. */
+export const obligations = pgTable(
+  "obligations",
+  {
+    id: id(),
+    userId: userId(),
+    sourceInputId: uuid().notNull(),
+    kind: obligationKind().notNull(),
+    title: text().notNull(),
+    /** Empty for tasks, and for bills whose amount isn't known yet. */
+    amountPaise: bigint({ mode: "number" }),
+    dueOn: date({ mode: "string" }).notNull(),
+    dueTime: time({ precision: 0 }),
+    status: obligationStatus().notNull().default("pending"),
+    doneAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("obligations_user_id_id_key").on(t.userId, t.id),
+    foreignKey({
+      name: "obligations_input_fk",
+      columns: [t.userId, t.sourceInputId],
+      foreignColumns: [inputs.userId, inputs.id],
+    }).onDelete("cascade"),
+    index("obligations_user_due_idx").on(t.userId, t.status, t.dueOn),
+    index("obligations_source_input_idx").on(t.sourceInputId),
+    check("obligations_amount_positive", sql`${t.amountPaise} > 0`),
+    check(
+      "obligations_done_at_matches_status",
+      sql`(${t.status} = 'done') = (${t.doneAt} is not null)`,
+    ),
+    ownRowsOnly("obligations"),
+  ],
+);
+
 export const transactions = pgTable(
   "transactions",
   {
@@ -129,6 +178,8 @@ export const transactions = pgTable(
     userId: userId(),
     sourceInputId: uuid().notNull(),
     counterpartyId: uuid(),
+    /** The bill this payment settles. */
+    obligationId: uuid(),
     kind: transactionKind().notNull(),
     direction: transactionDirection().notNull(),
     /** Whole paise, so there is never a rounding error. */
@@ -148,6 +199,13 @@ export const transactions = pgTable(
       columns: [t.userId, t.counterpartyId],
       foreignColumns: [entities.userId, entities.id],
     }),
+    foreignKey({
+      name: "transactions_obligation_fk",
+      columns: [t.userId, t.obligationId],
+      foreignColumns: [obligations.userId, obligations.id],
+    }),
+    // A bill is paid once.
+    uniqueIndex("transactions_obligation_key").on(t.obligationId),
     index("transactions_user_person_idx").on(
       t.userId,
       t.counterpartyId,
@@ -166,5 +224,32 @@ export const transactions = pgTable(
         or ${t.kind} = 'repay'`,
     ),
     ownRowsOnly("transactions"),
+  ],
+);
+
+/** One email to send at one moment. */
+export const reminders = pgTable(
+  "reminders",
+  {
+    id: id(),
+    userId: userId(),
+    obligationId: uuid().notNull(),
+    remindAt: timestamp({ withTimezone: true }).notNull(),
+    /** When it was handed to QStash for delivery. */
+    queuedAt: timestamp({ withTimezone: true }),
+    /** When it was sent, or skipped because the bill was already paid. */
+    handledAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "reminders_obligation_fk",
+      columns: [t.userId, t.obligationId],
+      foreignColumns: [obligations.userId, obligations.id],
+    }).onDelete("cascade"),
+    index("reminders_waiting_idx")
+      .on(t.remindAt)
+      .where(sql`${t.handledAt} is null`),
+    ownRowsOnly("reminders"),
   ],
 );

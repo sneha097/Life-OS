@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { z } from "zod";
 
 import type * as schema from "./schema";
 
@@ -19,13 +20,19 @@ export function asUser<T>(
   userId: string,
   work: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
-  const claims = JSON.stringify({ sub: userId, role: "authenticated" });
+  // This goes into the SQL as text, so make sure it's really an id.
+  const sub = z.uuid().parse(userId);
+  const claims = JSON.stringify({ sub, role: "authenticated" });
 
   return db.transaction(async (tx) => {
+    // One statement with no parameters takes a single trip to the database.
+    // With parameters, the driver makes a second trip to look up their types.
     await tx.execute(
-      sql`select set_config('request.jwt.claims', ${claims}, true)`,
+      sql.raw(
+        `select set_config('request.jwt.claims', '${claims}', true), ` +
+          `set_config('role', 'authenticated', true)`,
+      ),
     );
-    await tx.execute(sql`set local role authenticated`);
     return work(tx);
   });
 }
