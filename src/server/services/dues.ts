@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, desc, eq, gte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, or } from "drizzle-orm";
 
 import type { OpenBill } from "@/core/bills/match-bill";
 import { dateInTimeZone } from "@/core/dates";
 import { reminderTimes } from "@/core/reminders";
+import { nextDueDate } from "@/core/repeats";
 import type { ResolvedDue } from "@/core/resolution/resolve-due";
 import { asUser, type Transaction } from "@/server/db/as-user";
 import {
@@ -23,6 +24,7 @@ export const dueColumns = {
   dueTime: obligations.dueTime,
   status: obligations.status,
   doneAt: obligations.doneAt,
+  repeats: obligations.repeats,
 };
 
 export type Due = Pick<
@@ -75,10 +77,23 @@ export async function saveDue(
   context: ServiceContext,
   sourceInputId: string,
   due: ResolvedDue,
+  previous?: { id: string; repeatDay: number },
 ): Promise<void> {
   const { userId, now, timeZone } = context;
   const id = crypto.randomUUID();
-  await tx.insert(obligations).values({ id, userId, sourceInputId, ...due });
+  const [added] = await tx
+    .insert(obligations)
+    .values({
+      id,
+      userId,
+      sourceInputId,
+      ...due,
+      repeatDay: previous?.repeatDay ?? Number(due.dueOn.slice(8)),
+      previousId: previous?.id,
+    })
+    .onConflictDoNothing() // the next one is already there
+    .returning({ id: obligations.id });
+  if (!added) return;
 
   const times = reminderTimes(due, now, timeZone);
   if (times.length === 0) return;
@@ -87,16 +102,67 @@ export async function saveDue(
     .values(times.map((remindAt) => ({ userId, obligationId: id, remindAt })));
 }
 
-/** Marks a bill as settled. The payment itself points at the bill. */
-export async function settleBill(
+/** Marks a bill or task as done. If it repeats, the next one is added. */
+export async function finishDue(
   tx: Transaction,
-  billId: string,
-  now: Date,
+  context: ServiceContext,
+  dueId: string,
 ): Promise<void> {
+  const [done] = await tx
+    .update(obligations)
+    .set({ status: "done", doneAt: context.now })
+    .where(eq(obligations.id, dueId))
+    .returning();
+  if (!done?.repeats) return;
+
+  const { id, kind, title, amountPaise, dueOn, dueTime, repeats } = done;
+  const repeatDay = done.repeatDay ?? Number(dueOn.slice(8));
+  await saveDue(
+    tx,
+    context,
+    done.sourceInputId,
+    {
+      kind,
+      title,
+      amountPaise,
+      dueOn: nextDueDate(dueOn, repeats, repeatDay),
+      dueTime: dueTime?.slice(0, 5) ?? null,
+      repeats,
+    },
+    { id, repeatDay },
+  );
+}
+
+/** Makes bills due again, and takes back the next ones they had added. */
+export async function unfinishDues(
+  tx: Transaction,
+  dueIds: string[],
+): Promise<void> {
+  if (dueIds.length === 0) return;
+  await tx
+    .delete(obligations)
+    .where(
+      and(
+        inArray(obligations.previousId, dueIds),
+        eq(obligations.status, "pending"),
+      ),
+    );
   await tx
     .update(obligations)
-    .set({ status: "done", doneAt: now })
-    .where(eq(obligations.id, billId));
+    .set({ status: "pending", doneAt: null })
+    .where(inArray(obligations.id, dueIds));
+}
+
+export async function stopRepeating(
+  context: ServiceContext,
+  dueId: string,
+): Promise<void> {
+  await asUser(context.db, context.userId, (tx) =>
+    tx
+      .update(obligations)
+      .set({ repeats: null })
+      .where(eq(obligations.id, dueId)),
+  );
 }
 
 /** The "Paid" and "Done" buttons. A bill's payment is recorded as well. */
@@ -125,7 +191,7 @@ export async function markDone(
         purpose: due.title,
       });
     }
-    await settleBill(tx, dueId, now);
+    await finishDue(tx, context, dueId);
   });
 }
 
@@ -136,11 +202,12 @@ export async function reopen(
 ): Promise<void> {
   await asUser(context.db, context.userId, async (tx) => {
     const [due] = await tx
-      .update(obligations)
-      .set({ status: "pending", doneAt: null })
+      .select({ sourceInputId: obligations.sourceInputId })
+      .from(obligations)
       .where(and(eq(obligations.id, dueId), eq(obligations.status, "done")))
-      .returning({ sourceInputId: obligations.sourceInputId });
+      .for("update");
     if (!due) return;
+    await unfinishDues(tx, [dueId]);
 
     await tx
       .delete(transactions)

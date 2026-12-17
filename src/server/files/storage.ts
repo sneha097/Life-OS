@@ -44,9 +44,11 @@ export async function saveFile(
   return path;
 }
 
-export async function removeFile(path: string): Promise<void> {
+export async function removeFiles(paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
   const supabase = await createSupabaseClient();
-  await supabase.storage.from(BUCKET).remove([path]);
+  const { error } = await supabase.storage.from(BUCKET).remove(paths);
+  if (error) throw new Error(`Delete failed: ${error.message}`);
 }
 
 /** A link that works for one minute, so it can't be shared by accident. */

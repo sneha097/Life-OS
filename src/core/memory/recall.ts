@@ -98,6 +98,18 @@ export function recall<T extends Memory>(
     .map(({ memory }) => memory);
 }
 
+/** Birthdays come back every year. Other dates happen once. */
+const EVERY_YEAR = /(?<!\p{L})(?:birthday|bday|anniversary)(?!\p{L})/iu;
+
+/** True when a note is about this day: a trip, an appointment, a birthday. */
+export function isAbout(memory: Memory, day: IsoDate): boolean {
+  if (memory.savedOn >= day) return false; // it was only just written
+  const dates = datesIn(memory);
+  return EVERY_YEAR.test(memory.text)
+    ? dates.some((date) => date.slice(5) === day.slice(5))
+    : dates.includes(day);
+}
+
 /** "PNR 4521890765" has something worth copying: "4521890765". */
 export function findCopyable(text: string): string | null {
   const codes =

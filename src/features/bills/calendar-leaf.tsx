@@ -5,9 +5,10 @@ import { useOptimistic, useState, useTransition } from "react";
 import { Button } from "@/components/button";
 import { daysUntil, type IsoDate } from "@/core/dates";
 import { formatPaise } from "@/core/money";
+import { describeRepeat, type Repeat } from "@/core/repeats";
 import { formatTime } from "@/core/times";
 import type { Due } from "@/server/services/dues";
-import { finishDue } from "./actions";
+import { finishDue, stopRepeatingDue } from "./actions";
 import { calendarParts, describeWhen } from "./describe-due";
 
 /** Long enough to see the stamp land before the page goes. */
@@ -66,6 +67,7 @@ export function CalendarLeaf({ due, today }: { due: Due; today: IsoDate }) {
             )}
           </p>
         )}
+        {due.repeats && <RepeatNote due={due} repeats={due.repeats} />}
         {due.fileInputId && (
           <a
             href={`/files/${due.fileInputId}`}
@@ -87,6 +89,24 @@ export function CalendarLeaf({ due, today }: { due: Due; today: IsoDate }) {
 
       {isDone && <Stamp>{doneLabel}</Stamp>}
     </article>
+  );
+}
+
+function RepeatNote({ due, repeats }: { due: Due; repeats: Repeat }) {
+  const [isPending, startTransition] = useTransition();
+  return (
+    <p className="text-muted">
+      {describeRepeat(repeats)},{" "}
+      <button
+        type="button"
+        disabled={isPending}
+        aria-label={`Stop repeating ${due.title}`}
+        className="cursor-pointer underline underline-offset-4 hover:text-ink"
+        onClick={() => startTransition(() => stopRepeatingDue(due.id))}
+      >
+        stop
+      </button>
+    </p>
   );
 }
 

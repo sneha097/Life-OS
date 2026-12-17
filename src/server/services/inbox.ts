@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import type { BillDetails } from "@/core/bills/read-bill-text";
@@ -30,7 +30,13 @@ import {
   transactions,
 } from "@/server/db/schema";
 import type { ServiceContext } from "./context";
-import { dueColumns, listOpenBills, saveDue, settleBill } from "./dues";
+import {
+  dueColumns,
+  finishDue,
+  listOpenBills,
+  saveDue,
+  unfinishDues,
+} from "./dues";
 import { findMemories } from "./memories";
 import { listPeople, savePerson } from "./people";
 
@@ -156,6 +162,7 @@ export async function confirmBill(
       ...bill,
       kind: "bill",
       dueTime: null,
+      repeats: null,
     });
     await tx
       .update(extractions)
@@ -209,13 +216,10 @@ async function undoIn(tx: Transaction, inputId: string): Promise<void> {
     .returning({ billId: transactions.obligationId });
 
   // If this message paid a bill, the bill is due again.
-  const billIds = removed.flatMap(({ billId }) => billId ?? []);
-  if (billIds.length > 0) {
-    await tx
-      .update(obligations)
-      .set({ status: "pending", doneAt: null })
-      .where(inArray(obligations.id, billIds));
-  }
+  await unfinishDues(
+    tx,
+    removed.flatMap(({ billId }) => billId ?? []),
+  );
 
   // If this message added a bill, keep any payment the user typed for it.
   const own = tx
@@ -255,10 +259,24 @@ export async function listRecentInputs(tx: Transaction, limit: number) {
     })
     .from(inputs)
     .leftJoin(extractions, eq(extractions.inputId, inputs.id))
-    .leftJoin(transactions, eq(transactions.sourceInputId, inputs.id))
+    // A repeating bill can have many payments and many due dates. Show the
+    // message once: its own transaction, and the first bill it added.
+    .leftJoin(
+      transactions,
+      and(
+        eq(transactions.sourceInputId, inputs.id),
+        sql`${extractions.draft} ->> 'intent' = 'log_transaction'`,
+      ),
+    )
     .leftJoin(entities, eq(entities.id, transactions.counterpartyId))
     .leftJoin(paidBill, eq(paidBill.id, transactions.obligationId))
-    .leftJoin(obligations, eq(obligations.sourceInputId, inputs.id))
+    .leftJoin(
+      obligations,
+      and(
+        eq(obligations.sourceInputId, inputs.id),
+        isNull(obligations.previousId),
+      ),
+    )
     .orderBy(desc(inputs.receivedAt), desc(inputs.createdAt))
     .limit(limit);
   return rows.reverse(); // oldest first, like a chat
@@ -360,7 +378,7 @@ async function saveTransaction(
   sourceInputId: string,
   transaction: ResolvedTransaction,
 ): Promise<void> {
-  const { userId, now } = context;
+  const { userId } = context;
   const { kind, direction } = MOVEMENTS[transaction.movement];
 
   await tx.insert(transactions).values({
@@ -377,6 +395,6 @@ async function saveTransaction(
     obligationId: transaction.paysBillId,
   });
   if (transaction.paysBillId) {
-    await settleBill(tx, transaction.paysBillId, now);
+    await finishDue(tx, context, transaction.paysBillId);
   }
 }

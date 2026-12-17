@@ -2,6 +2,7 @@ import { dateInTimeZone, DEFAULT_TIME_ZONE, formatDate } from "@/core/dates";
 import { extractWithRules } from "@/core/extraction/rules";
 import { formatPaise } from "@/core/money";
 import { movementLabel, MOVEMENTS } from "@/core/movements";
+import { describeRepeat } from "@/core/repeats";
 import { toDisplayName } from "@/core/resolution/match-person";
 import { resolveTransaction } from "@/core/resolution/resolve";
 import { resolveDue } from "@/core/resolution/resolve-due";
@@ -62,7 +63,7 @@ export function previewMessage(message: string, now: Date): Preview | null {
   if (draft.intent === "add_due") {
     const result = resolveDue(draft, context);
     if (result.status === "ask") return asks(result.question.prompt);
-    const { title, amountPaise, dueOn, dueTime } = result.due;
+    const { title, amountPaise, dueOn, dueTime, repeats } = result.due;
     return {
       headline: [title, amountPaise && formatPaise(amountPaise)]
         .filter(Boolean)
@@ -70,6 +71,7 @@ export function previewMessage(message: string, now: Date): Preview | null {
       details: [
         `due ${day(dueOn)}`,
         ...(dueTime ? [`at ${formatTime(dueTime)}`] : []),
+        ...(repeats ? [describeRepeat(repeats)] : []),
       ],
     };
   }

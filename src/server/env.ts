@@ -4,11 +4,14 @@ import { z } from "zod";
 const envSchema = z.object({
   DATABASE_URL: z.string().startsWith("postgres"),
   GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),
-  // Reminder emails need all of these. Without them, bills still show in the app.
+  // Reminders need QStash, plus phone notifications (VAPID) or email (Resend).
+  // Without them, bills still show in the app.
   QSTASH_URL: z.url().optional(),
   QSTASH_TOKEN: z.string().optional(),
   QSTASH_CURRENT_SIGNING_KEY: z.string().optional(),
   QSTASH_NEXT_SIGNING_KEY: z.string().optional(),
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   REMINDER_FROM_EMAIL: z.string().default("LIFE OS <onboarding@resend.dev>"),
   CRON_SECRET: z.string().optional(),

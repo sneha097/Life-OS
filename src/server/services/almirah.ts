@@ -1,7 +1,7 @@
 import "server-only";
 
 import { dateInTimeZone } from "@/core/dates";
-import type { Memory } from "@/core/memory/recall";
+import { isAbout, type Memory } from "@/core/memory/recall";
 import type { VaultHeader } from "@/core/vault/crypto";
 import { asUser } from "@/server/db/as-user";
 import type { ServiceContext } from "./context";
@@ -15,6 +15,8 @@ import { getVaultHeader } from "./vault";
 export interface AlmirahView {
   /** Questions waiting for an answer, then the reply to the latest message. */
   slips: FeedItem[];
+  /** Late or due today, and notes about today, such as a birthday. */
+  today: { dues: Due[]; notes: Memory[] };
   shelf: Memory[];
   dues: Due[];
   balances: PersonBalance[];
@@ -32,7 +34,8 @@ export async function getAlmirah(
   context: ServiceContext,
 ): Promise<AlmirahView> {
   const { db, userId, now, timeZone } = context;
-  const monthStart = `${dateInTimeZone(now, timeZone).slice(0, 7)}-01`;
+  const today = dateInTimeZone(now, timeZone);
+  const monthStart = `${today.slice(0, 7)}-01`;
 
   return asUser(db, userId, async (tx) => {
     const [rows, shelf, dues, balances, spending, vaultHeader] =
@@ -52,10 +55,15 @@ export async function getAlmirah(
       (row) => row.question || (row === latest && isFresh(row.receivedAt)),
     );
 
+    const pending = dues.filter((due) => due.status === "pending");
     return {
       slips: await buildFeed(tx, context, onDesk, dues),
+      today: {
+        dues: pending.filter((due) => due.dueOn <= today),
+        notes: shelf.filter((memory) => isAbout(memory, today)),
+      },
       shelf,
-      dues: dues.filter((due) => due.status === "pending"),
+      dues: pending,
       balances: balances.filter((person) => person.balancePaise !== 0),
       spentThisMonthPaise: spending.totalPaise,
       vaultHeader,

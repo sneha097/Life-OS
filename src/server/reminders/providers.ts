@@ -5,10 +5,11 @@ import { serverEnv } from "@/server/env";
 import type { SendEmail } from "./deliver";
 import type { Publish } from "./queue";
 
-/** Returns null until QStash and Resend are both set up. */
+/** Returns null until QStash and at least one way to reach people are set up. */
 export function getPublisher(): Publish | null {
   const env = serverEnv();
-  if (!env.QSTASH_TOKEN || !env.RESEND_API_KEY) return null;
+  const canReach = env.VAPID_PRIVATE_KEY || env.RESEND_API_KEY;
+  if (!env.QSTASH_TOKEN || !canReach) return null;
 
   const client = new Client({
     token: env.QSTASH_TOKEN,
@@ -46,17 +47,22 @@ export async function isFromQStash(
   }
 }
 
-export const sendEmail: SendEmail = async ({ idempotencyKey, ...email }) => {
+/** Returns null when Resend isn't set up. */
+export function getEmailSender(): SendEmail | null {
   const env = serverEnv();
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-      "Idempotency-Key": idempotencyKey,
-    },
-    body: JSON.stringify({ from: env.REMINDER_FROM_EMAIL, ...email }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error(`Email failed: ${response.status}`);
-};
+  if (!env.RESEND_API_KEY) return null;
+
+  return async ({ idempotencyKey, ...email }) => {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({ from: env.REMINDER_FROM_EMAIL, ...email }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`Email failed: ${response.status}`);
+  };
+}

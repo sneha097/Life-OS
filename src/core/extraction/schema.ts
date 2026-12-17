@@ -54,6 +54,10 @@ export const extractionSchema = z.object({
     .enum(["bill", "task"])
     .nullable()
     .describe("Only for add_due. bill: money to pay. task: anything else."),
+  repeats: z
+    .enum(["monthly", "yearly"])
+    .nullable()
+    .describe("Only for add_due, and only when the message says it repeats"),
 });
 
 export type Extraction = z.infer<typeof extractionSchema>;
@@ -94,4 +98,5 @@ export const EMPTY_EXTRACTION: Extraction = {
   timeText: null,
   purpose: null,
   dueKind: null,
+  repeats: null,
 };

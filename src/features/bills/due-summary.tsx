@@ -1,5 +1,6 @@
 import { formatDate, type IsoDate } from "@/core/dates";
 import { formatPaise } from "@/core/money";
+import { describeRepeat } from "@/core/repeats";
 import { formatTime } from "@/core/times";
 import type { Due } from "@/server/services/dues";
 import { describeWhen } from "./describe-due";
@@ -27,6 +28,7 @@ export function DueSummary({
           Due {formatDate(due.dueOn)}
           {due.dueTime && ` at ${formatTime(due.dueTime)}`} (
           {describeWhen(due.dueOn, today).toLowerCase()})
+          {due.repeats && `, ${describeRepeat(due.repeats)}`}
         </p>
       )}
     </div>

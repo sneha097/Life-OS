@@ -6,6 +6,7 @@ import {
 } from "@/core/dates";
 import type { Draft } from "@/core/extraction/schema";
 import { parseAmount } from "@/core/money";
+import type { Repeat } from "@/core/repeats";
 import { type ClockTime, formatTime, resolveTimePhrase } from "@/core/times";
 import type { Question } from "./question";
 import type { Asked, ResolveContext } from "./resolve";
@@ -17,6 +18,7 @@ export interface ResolvedDue {
   amountPaise: number | null;
   dueOn: IsoDate;
   dueTime: ClockTime | null;
+  repeats: Repeat | null;
 }
 
 export type DueResolution = { status: "ready"; due: ResolvedDue } | Asked;
@@ -46,7 +48,14 @@ export function resolveDue(
 
   return {
     status: "ready",
-    due: { kind, title: draft.purpose, amountPaise, dueOn, dueTime },
+    due: {
+      kind,
+      title: draft.purpose,
+      amountPaise,
+      dueOn,
+      dueTime,
+      repeats: draft.repeats ?? null,
+    },
   };
 }
 

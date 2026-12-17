@@ -28,23 +28,9 @@ export interface Sealed {
 export async function createVault(
   passphrase: string,
 ): Promise<{ header: VaultHeader; key: CryptoKey }> {
-  const salt = randomBytes(16);
-  const wrapIv = randomBytes(12);
-  const wrappingKey = await deriveKey(passphrase, salt, ITERATIONS);
-
   const dataKey = randomBytes(32);
-  const wrappedKey = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: wrapIv },
-    wrappingKey,
-    dataKey,
-  );
   return {
-    header: {
-      salt: toBase64(salt),
-      iterations: ITERATIONS,
-      wrappedKey: toBase64(new Uint8Array(wrappedKey)),
-      wrapIv: toBase64(wrapIv),
-    },
+    header: await wrapDataKey(dataKey, passphrase),
     key: await importDataKey(dataKey),
   };
 }
@@ -54,21 +40,21 @@ export async function unlockVault(
   passphrase: string,
   header: VaultHeader,
 ): Promise<CryptoKey | null> {
-  const wrappingKey = await deriveKey(
-    passphrase,
-    fromBase64(header.salt),
-    header.iterations,
-  );
-  try {
-    const dataKey = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: fromBase64(header.wrapIv) },
-      wrappingKey,
-      fromBase64(header.wrappedKey),
-    );
-    return await importDataKey(new Uint8Array(dataKey));
-  } catch {
-    return null;
-  }
+  const dataKey = await unwrapDataKey(passphrase, header);
+  return dataKey && importDataKey(dataKey);
+}
+
+/**
+ * Locks the same data key with a new passphrase, so no entry has to change.
+ * Returns null when the old passphrase is wrong.
+ */
+export async function changePassphrase(
+  oldPassphrase: string,
+  newPassphrase: string,
+  header: VaultHeader,
+): Promise<VaultHeader | null> {
+  const dataKey = await unwrapDataKey(oldPassphrase, header);
+  return dataKey && wrapDataKey(dataKey, newPassphrase);
 }
 
 /**
@@ -105,6 +91,47 @@ export async function open(
     fromBase64(sealed.ciphertext),
   );
   return JSON.parse(new TextDecoder().decode(plain));
+}
+
+async function wrapDataKey(
+  dataKey: Bytes,
+  passphrase: string,
+): Promise<VaultHeader> {
+  const salt = randomBytes(16);
+  const wrapIv = randomBytes(12);
+  const wrappingKey = await deriveKey(passphrase, salt, ITERATIONS);
+  const wrappedKey = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: wrapIv },
+    wrappingKey,
+    dataKey,
+  );
+  return {
+    salt: toBase64(salt),
+    iterations: ITERATIONS,
+    wrappedKey: toBase64(new Uint8Array(wrappedKey)),
+    wrapIv: toBase64(wrapIv),
+  };
+}
+
+async function unwrapDataKey(
+  passphrase: string,
+  header: VaultHeader,
+): Promise<Bytes | null> {
+  const wrappingKey = await deriveKey(
+    passphrase,
+    fromBase64(header.salt),
+    header.iterations,
+  );
+  try {
+    const dataKey = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: fromBase64(header.wrapIv) },
+      wrappingKey,
+      fromBase64(header.wrappedKey),
+    );
+    return new Uint8Array(dataKey);
+  } catch {
+    return null;
+  }
 }
 
 async function deriveKey(

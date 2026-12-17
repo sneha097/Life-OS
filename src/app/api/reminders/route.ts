@@ -3,7 +3,8 @@ import { z } from "zod";
 import { getDb } from "@/server/db/client";
 import { serverEnv } from "@/server/env";
 import { deliverReminder } from "@/server/reminders/deliver";
-import { isFromQStash, sendEmail } from "@/server/reminders/providers";
+import { getPushSender } from "@/server/push/send";
+import { getEmailSender, isFromQStash } from "@/server/reminders/providers";
 
 const messageSchema = z.object({ userId: z.uuid(), reminderId: z.uuid() });
 
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
   const result = await deliverReminder(
     getDb(),
     messageSchema.parse(JSON.parse(body)),
-    sendEmail,
+    { push: getPushSender(), email: getEmailSender() },
     serverEnv().NEXT_PUBLIC_SITE_URL,
     new Date(),
   );

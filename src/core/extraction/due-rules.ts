@@ -1,5 +1,6 @@
 import { findDatePhrase } from "@/core/dates";
 import { findAmounts } from "@/core/money";
+import { findRepeat } from "@/core/repeats";
 import { findTimePhrase } from "@/core/times";
 import { EMPTY_EXTRACTION, type Extraction } from "./schema";
 
@@ -18,6 +19,8 @@ const PLANNED = word(
 const ABOUT_MONEY = word(
   String.raw`pay|paid|due|bills?|rent|fees?|emi|premium|recharge|subscription|${TO_PAY_HI}`,
 );
+const ALREADY_HAPPENED =
+  /^(?:i |i['’]ve )?(?:paid|cleared|spent|lent|borrowed|got|received|gave|bought)(?!\p{L})/iu;
 /** Someone else's promise isn't the user's to-do. */
 const THEIR_PROMISE = word(String.raw`will|lene (?:hai|hain)|dega|degi|denge`);
 
@@ -30,7 +33,7 @@ const LEAD_IN = new RegExp(
       String.raw`(?:i )?must`,
       String.raw`mujhe`,
       String.raw`pay(?: for| off)?`,
-      String.raw`the|my|mera|meri|mere`,
+      String.raw`the|my|mera|meri|mere|ko|tak`,
     ].join("|") +
     ") ",
   "iu",
@@ -54,13 +57,16 @@ const MAX_TITLE_WORDS = 8;
  */
 export function extractDue(text: string): Extraction | null {
   if (THEIR_PROMISE.test(text)) return null;
-  if (/^(?:i |i['’]ve )?(?:paid|cleared)(?!\p{L})/iu.test(text)) return null;
+  if (ALREADY_HAPPENED.test(text)) return null;
 
   const date = findDatePhrase(text);
-  if (!REMIND.test(text) && !(PLANNED.test(text) && date)) return null;
+  const repeat = findRepeat(text);
+  const isPlanned = date && (PLANNED.test(text) || /^monthly /i.test(text));
+  if (!REMIND.test(text) && !isPlanned && !repeat?.isClear) return null;
 
   // Take out the date, then the time, so neither is read as an amount.
   let rest = date ? cutOut(text, date) : text;
+  if (repeat) rest = rest.replace(repeat.text, " ");
   const time = findTimePhrase(rest);
   if (time) rest = cutOut(rest, time);
 
@@ -86,6 +92,7 @@ export function extractDue(text: string): Extraction | null {
     amountText: amount?.text ?? null,
     dateText: date?.text ?? null,
     timeText: time?.text ?? null,
+    repeats: repeat?.repeats ?? null,
   };
 }
 

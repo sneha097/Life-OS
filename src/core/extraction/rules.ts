@@ -36,6 +36,7 @@ export function extractWithRules(message: string): Extraction | null {
   if (!match) return null;
 
   return {
+    ...EMPTY_EXTRACTION,
     ...match,
     intent: "log_transaction",
     amountText: amount?.text ?? null,
@@ -236,7 +237,7 @@ function matchTransaction(
   hasAmount: boolean,
 ): Pick<
   Extraction,
-  "movement" | "direction" | "personName" | "purpose" | "timeText" | "dueKind"
+  "movement" | "direction" | "personName" | "purpose"
 > | null {
   for (const rule of COMPILED_RULES) {
     const patterns = hasAmount ? rule.withAmount : rule.withoutAmount;
@@ -254,8 +255,6 @@ function matchTransaction(
           : rule.direction,
         personName: person,
         purpose: match.groups?.purpose?.trim() ?? null,
-        timeText: null,
-        dueKind: null,
       };
     }
   }
