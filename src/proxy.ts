@@ -1,0 +1,60 @@
+import { createServerClient } from "@supabase/ssr";
+import { type NextRequest, NextResponse } from "next/server";
+
+import { supabaseConfig } from "@/server/auth/config";
+
+const PUBLIC_PATHS = ["/login", "/auth/callback"];
+
+/** Keeps the session fresh and sends logged-out visitors to the login page. */
+export async function proxy(request: NextRequest) {
+  let response = NextResponse.next({ request });
+  const { url, publishableKey } = supabaseConfig();
+
+  const supabase = createServerClient(url, publishableKey, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll(cookiesToSet, headers) {
+        for (const { name, value } of cookiesToSet) {
+          request.cookies.set(name, value);
+        }
+        response = NextResponse.next({ request });
+        for (const { name, value, options } of cookiesToSet) {
+          response.cookies.set(name, value, options);
+        }
+        // Stops a CDN from caching one person's session for someone else.
+        for (const [name, value] of Object.entries(headers)) {
+          response.headers.set(name, value);
+        }
+      },
+    },
+  });
+
+  // Keep this directly after createServerClient: it refreshes the session.
+  const { data } = await supabase.auth.getClaims();
+
+  const path = request.nextUrl.pathname;
+  if (!data?.claims && !PUBLIC_PATHS.includes(path)) {
+    return redirectKeepingCookies("/login", request, response);
+  }
+  if (data?.claims && path === "/login") {
+    return redirectKeepingCookies("/inbox", request, response);
+  }
+  return response;
+}
+
+function redirectKeepingCookies(
+  path: string,
+  request: NextRequest,
+  from: NextResponse,
+) {
+  const redirect = NextResponse.redirect(new URL(path, request.url));
+  for (const cookie of from.cookies.getAll()) redirect.cookies.set(cookie);
+  redirect.headers.set("Cache-Control", "private, no-store");
+  return redirect;
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+  ],
+};

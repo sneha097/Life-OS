@@ -1,26 +1,41 @@
 @import "tailwindcss";
+@import "@fontsource-variable/anek-latin";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Colours come from the bahi-khata, India's red cloth-bound account book. */
+@theme {
+  --font-sans: "Anek Latin Variable", system-ui, sans-serif;
+
+  --color-page: #f5f6f9;
+  --color-sheet: #ffffff;
+  --color-ink: #1b2135;
+  --color-muted: #5d6579;
+  --color-rule: #d8dce6;
+  --color-cloth: #a3192e;
+  --color-cloth-dark: #7f1023;
+  --color-cloth-tint: #fbebed;
+  --color-owed: #14693f;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
+@layer base {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-size: 1.0625rem;
+    line-height: 1.5;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-cloth);
+    outline-offset: 2px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@utility amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
 }

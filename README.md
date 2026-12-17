@@ -1,36 +1,48 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# LIFE OS
 
-## Getting Started
+Tell it anything. It keeps track of what you owe, what is due and what you will need to find again, and it never guesses a number.
 
-First, run the development server:
+**Phase 1:** write money messages in English or Hinglish and get an exact ledger for each person.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```
+Lent Rahul 2000
+Rahul ko kal 500 diye the dinner ke liye
+Got 1000 back from Rahul
+What's my history with Rahul?   ->   Rahul owes you ₹1,000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## How a message becomes a record
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. **Save** the message exactly as written. It can never be edited.
+2. **Extract** with rules first. The AI model is called only when the rules aren't sure.
+3. **Check** that every amount, name and date the AI quotes is really in the message.
+4. **Resolve** amounts, dates and people with plain, tested code.
+5. **Record or ask.** If anything is missing or ambiguous, ask one question.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Why the AI never does arithmetic
 
-## Learn More
+The AI only copies words out of a message. Code turns "2k" into paise, and SQL calculates every balance from the transactions, so a balance can't be invented or drift out of date.
 
-To learn more about Next.js, take a look at the following resources:
+## Structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Folder           | What lives there                                                |
+| ---------------- | --------------------------------------------------------------- |
+| `src/core`       | Pure logic: money, dates, extraction, resolution. No I/O.       |
+| `src/server`     | Database, login, AI model and services. Never sent to browsers. |
+| `src/features`   | Screens and server actions, grouped by feature.                 |
+| `src/app`        | Routes only.                                                    |
+| `tests`, `evals` | Unit and database tests, and the golden message set.            |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Commands
 
-## Deploy on Vercel
+| Command                | What it does                                    |
+| ---------------------- | ----------------------------------------------- |
+| `npm run dev`          | Start the app at http://localhost:3000          |
+| `npm test`             | Unit, database and row-level security tests     |
+| `npm run eval`         | Golden set with rules only                      |
+| `npm run eval -- --ai` | Golden set with the AI model (needs an API key) |
+| `npm run check`        | Everything CI runs, except the build            |
+| `npm run db:generate`  | Create a migration after changing the schema    |
+| `npm run db:migrate`   | Apply migrations to Supabase                    |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Copy `.env.example` to `.env.local` and fill it in before the first run.

@@ -1,0 +1,99 @@
+import "server-only";
+import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+
+import type { Direction, TransactionKind } from "@/core/movements";
+import type { Transaction } from "@/server/db/as-user";
+import { entities, inputs, transactions } from "@/server/db/schema";
+
+export interface LedgerEntry {
+  id: string;
+  kind: TransactionKind;
+  direction: Direction;
+  amountPaise: number;
+  occurredOn: string;
+  purpose: string | null;
+  /** The message this record came from: its evidence. */
+  sourceText: string;
+}
+
+export interface PersonBalance {
+  personId: string;
+  name: string;
+  /** Positive: they owe the user. Negative: the user owes them. */
+  balancePaise: number;
+}
+
+export interface PersonLedger extends PersonBalance {
+  /** Spending with this person. Not part of the balance. */
+  expensesPaise: number;
+  entries: LedgerEntry[];
+}
+
+/**
+ * Balances are always calculated here, in SQL, and never stored. Money out
+ * (lent, paid back) raises what they owe. Money in (borrowed, repaid) lowers it.
+ */
+const balancePaise = sumPaise(sql`case
+  when ${transactions.kind} not in ('lend', 'borrow', 'repay') then 0
+  when ${transactions.direction} = 'out' then ${transactions.amountPaise}
+  else -${transactions.amountPaise}
+end`);
+
+const expensesPaise = sumPaise(sql`case
+  when ${transactions.kind} = 'expense' then ${transactions.amountPaise}
+  else 0
+end`);
+
+export async function listBalances(tx: Transaction): Promise<PersonBalance[]> {
+  return tx
+    .select({
+      personId: entities.id,
+      name: entities.displayName,
+      balancePaise,
+    })
+    .from(entities)
+    .innerJoin(transactions, eq(transactions.counterpartyId, entities.id))
+    .where(eq(entities.type, "person"))
+    .groupBy(entities.id, entities.displayName)
+    .orderBy(desc(sql`abs(${balancePaise})`), entities.displayName);
+}
+
+export async function getPersonLedger(
+  tx: Transaction,
+  personId: string,
+): Promise<PersonLedger | null> {
+  const [summary] = await tx
+    .select({
+      personId: entities.id,
+      name: entities.displayName,
+      balancePaise,
+      expensesPaise,
+    })
+    .from(entities)
+    .leftJoin(transactions, eq(transactions.counterpartyId, entities.id))
+    .where(and(eq(entities.id, personId), eq(entities.type, "person")))
+    .groupBy(entities.id, entities.displayName);
+
+  if (!summary) return null;
+
+  const entries = await tx
+    .select({
+      id: transactions.id,
+      kind: transactions.kind,
+      direction: transactions.direction,
+      amountPaise: transactions.amountPaise,
+      occurredOn: transactions.occurredOn,
+      purpose: transactions.purpose,
+      sourceText: inputs.rawText,
+    })
+    .from(transactions)
+    .innerJoin(inputs, eq(inputs.id, transactions.sourceInputId))
+    .where(eq(transactions.counterpartyId, personId))
+    .orderBy(desc(transactions.occurredOn), desc(transactions.createdAt));
+
+  return { ...summary, entries };
+}
+
+function sumPaise(value: SQL) {
+  return sql<number>`coalesce(sum(${value}), 0)::bigint`.mapWith(Number);
+}
