@@ -55,6 +55,8 @@ export const obligationStatus = pgEnum("obligation_status", [
 
 export const vaultItemKind = pgEnum("vault_item_kind", ["secret", "diary"]);
 
+export const repeatKind = pgEnum("repeat_kind", ["monthly", "yearly"]);
+
 const id = () => uuid().primaryKey().defaultRandom();
 const createdAt = () =>
   timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -152,6 +154,12 @@ export const obligations = pgTable(
     amountPaise: bigint({ mode: "number" }),
     dueOn: date({ mode: "string" }).notNull(),
     dueTime: time({ precision: 0 }),
+    /** Finishing a repeating bill adds the next one. */
+    repeats: repeatKind(),
+    /** The day it was first due, so a bill for the 31st returns to the 31st. */
+    repeatDay: integer(),
+    /** The bill before this one, when it repeats. */
+    previousId: uuid(),
     status: obligationStatus().notNull().default("pending"),
     doneAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
@@ -163,6 +171,12 @@ export const obligations = pgTable(
       columns: [t.userId, t.sourceInputId],
       foreignColumns: [inputs.userId, inputs.id],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "obligations_previous_fk",
+      columns: [t.userId, t.previousId],
+      foreignColumns: [t.userId, t.id],
+    }),
+    uniqueIndex("obligations_previous_key").on(t.previousId),
     index("obligations_user_due_idx").on(t.userId, t.status, t.dueOn),
     index("obligations_source_input_idx").on(t.sourceInputId),
     check("obligations_amount_positive", sql`${t.amountPaise} > 0`),
@@ -291,5 +305,22 @@ export const vaultItems = pgTable(
     index("vault_items_user_kind_idx").on(t.userId, t.kind, t.createdAt),
     check("vault_items_size", sql`length(${t.ciphertext}) <= 60000`),
     ownRowsOnly("vault_items"),
+  ],
+);
+
+/** A phone or browser that asked for notifications. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    userId: userId(),
+    endpoint: text().notNull(),
+    p256dh: text().notNull(),
+    auth: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("push_subscriptions_endpoint_key").on(t.userId, t.endpoint),
+    ownRowsOnly("push_subscriptions"),
   ],
 );
