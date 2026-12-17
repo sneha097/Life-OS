@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 
 import { Button } from "@/components/button";
@@ -28,6 +29,13 @@ export function LoginForm({ initialState }: { initialState: AuthState }) {
         minLength={8}
         required
       />
+
+      <Link
+        href="/forgot-password"
+        className="inline-block text-muted underline underline-offset-4"
+      >
+        Forgot password?
+      </Link>
 
       <div aria-live="polite">
         {state.error && <p className="text-berry">{state.error}</p>}

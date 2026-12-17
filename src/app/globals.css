@@ -3,7 +3,7 @@
 @import "@fontsource/kalam/400.css";
 
 /*
- * A steel almirah in a pink room.
+ * A steel almirah against a lime-washed wall.
  *   hand     Kalam, for words the user wrote
  *   sans     Anek Latin, for everything LIFE OS says
  *   display  the same family, stretched wide and heavy
@@ -12,9 +12,7 @@
   --font-sans: "Anek Latin Variable", system-ui, sans-serif;
   --font-hand: "Kalam", "Anek Latin Variable", cursive;
 
-  --color-wall: #f7b9c6;
-  --color-wall-light: #fde4e9;
-  --color-skirting: #cf5475;
+  --color-wall: #d7e7ef;
   --color-steel: #127a70;
   --color-steel-light: #23968a;
   --color-steel-dark: #0b5049;

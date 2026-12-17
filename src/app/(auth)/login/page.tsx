@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { Button } from "@/components/button";
 import { Slip } from "@/components/slip";
+import { logInWithGoogle } from "@/features/auth/actions";
 import { LoginForm } from "@/features/auth/login-form";
 
 export const metadata: Metadata = { title: "Log in" };
@@ -24,19 +26,33 @@ export default async function LoginPage({
         </Link>
         <h1 className="mt-6 display text-4xl">Open your almirah</h1>
         <p className="mt-2 text-lg">
-          Log in, or use the same form to make a new account.
+          New here? The same steps make your account.
         </p>
       </div>
       <Slip>
+        {process.env.NEXT_PUBLIC_GOOGLE_LOGIN === "on" && (
+          <form
+            action={logInWithGoogle}
+            className="mb-4 border-b-2 border-dashed border-rule pb-5"
+          >
+            <Button type="submit" className="w-full">
+              Continue with Google
+            </Button>
+          </form>
+        )}
         <LoginForm
           initialState={{
             email: "",
-            error: error
-              ? "That link has expired or was opened in a different browser. Try logging in."
-              : undefined,
+            error: error && describeError(error),
           }}
         />
       </Slip>
     </main>
   );
+}
+
+function describeError(error: string): string {
+  return error === "google"
+    ? "Google login didn't finish. Try again, or use your email."
+    : "That link has expired or was opened in a different browser. Try again.";
 }

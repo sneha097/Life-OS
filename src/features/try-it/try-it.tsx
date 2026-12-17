@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { Slip } from "@/components/slip";
 import { Almirah } from "@/features/almirah/almirah";
 import { describeBills, describeMoney } from "@/features/almirah/describe";
+import { Room } from "@/features/almirah/room";
 import { flyTo } from "@/features/almirah/fly-to";
 import { MessageBox } from "@/features/desk/message-box";
 import { answerLocally, EMPTY_DEMO } from "./demo";
@@ -22,7 +23,7 @@ const EXAMPLES = [
  * The real reading rules, running in the visitor's browser. Nothing they type
  * here is sent anywhere, and it's gone when they leave.
  */
-export function TryIt() {
+export function TryIt({ children }: { children: React.ReactNode }) {
   const [demo, setDemo] = useState(EMPTY_DEMO);
   const [text, setText] = useState("");
   const [reply, setReply] = useState<{ words: string; answer: string } | null>(
@@ -45,46 +46,50 @@ export function TryIt() {
   const today = demo.today ?? "2026-01-01";
 
   return (
-    <>
-      <div ref={boxRef} className="mx-auto max-w-2xl space-y-4">
-        <MessageBox
-          text={text}
-          onChange={setText}
-          onSubmit={() => text.trim() && keep(text)}
-        />
-        {nextExample && !text && (
-          <p className="text-lg">
-            {demo.tried.length === 0 ? "Try it now:" : "Next, try"}{" "}
-            <button
-              type="button"
-              className="cursor-pointer text-left font-hand text-xl underline underline-offset-4"
-              onClick={() => keep(nextExample)}
-            >
-              {nextExample}
-            </button>
-          </p>
-        )}
-        {reply && (
-          <div aria-live="polite">
-            <Slip words={reply.words}>
-              <p>{reply.answer}</p>
-            </Slip>
+    <Room
+      desk={
+        <>
+          {children}
+          <div ref={boxRef} className="space-y-4">
+            <MessageBox
+              text={text}
+              onChange={setText}
+              onSubmit={() => text.trim() && keep(text)}
+            />
+            {nextExample && !text && (
+              <p className="text-lg">
+                {demo.tried.length === 0 ? "Try it now:" : "Next, try"}{" "}
+                <button
+                  type="button"
+                  className="cursor-pointer text-left font-hand text-xl underline underline-offset-4"
+                  onClick={() => keep(nextExample)}
+                >
+                  {nextExample}
+                </button>
+              </p>
+            )}
+            {reply && (
+              <div aria-live="polite">
+                <Slip words={reply.words}>
+                  <p>{reply.answer}</p>
+                </Slip>
+              </div>
+            )}
+            {demo.tried.length >= 3 && (
+              <p className="text-lg">
+                This one disappears when you leave.{" "}
+                <Link
+                  href="/login"
+                  className="font-semibold underline decoration-2 underline-offset-4"
+                >
+                  Get your own almirah
+                </Link>
+              </p>
+            )}
           </div>
-        )}
-        {demo.tried.length >= 3 && (
-          <p className="text-lg">
-            This one disappears when you leave.{" "}
-            <Link
-              href="/login"
-              className="font-semibold underline decoration-2 underline-offset-4"
-            >
-              Get your own almirah
-            </Link>
-          </p>
-        )}
-      </div>
-
-      <div className="mt-10">
+        </>
+      }
+      almirah={
         <Almirah
           canOpen={false}
           contents={{
@@ -95,7 +100,7 @@ export function TryIt() {
             hasLocker: demo.hasSecret,
           }}
         />
-      </div>
-    </>
+      }
+    />
   );
 }

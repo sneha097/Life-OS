@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { requireUser } from "@/server/auth/session";
 import { createSupabaseClient } from "@/server/auth/supabase";
 
 const credentialsSchema = z.object({
@@ -32,6 +33,54 @@ export async function authenticate(
     : logIn(parsed.data);
 }
 
+export async function logInWithGoogle(): Promise<void> {
+  const supabase = await createSupabaseClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: `${siteUrl()}/auth/callback` },
+  });
+  redirect(error ? "/login?error=google" : data.url);
+}
+
+/** Says the same thing either way, so nobody can test who has an account. */
+export async function sendResetLink(
+  _previous: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const email = z.email().safeParse(String(formData.get("email")).trim());
+  if (!email.success) {
+    return { email: "", error: "Enter a valid email address." };
+  }
+  const supabase = await createSupabaseClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email.data, {
+    redirectTo: `${siteUrl()}/auth/recover`,
+  });
+  return error
+    ? { email: email.data, error: describeError(error) }
+    : {
+        email: email.data,
+        notice: `If ${email.data} has an account, a link is on its way.`,
+      };
+}
+
+export async function setNewPassword(
+  _previous: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const user = await requireUser();
+  const email = user.email ?? "";
+  const password = credentialsSchema.shape.password.safeParse(
+    formData.get("password"),
+  );
+  if (!password.success) {
+    return { email, error: password.error.issues[0].message };
+  }
+  const supabase = await createSupabaseClient();
+  const { error } = await supabase.auth.updateUser({ password: password.data });
+  if (error) return { email, error: describeError(error) };
+  redirect("/home");
+}
+
 export async function logOut(): Promise<void> {
   const supabase = await createSupabaseClient();
   await supabase.auth.signOut({ scope: "local" });
@@ -51,10 +100,9 @@ async function logIn(credentials: Credentials): Promise<AuthState> {
 
 async function signUp(credentials: Credentials): Promise<AuthState> {
   const supabase = await createSupabaseClient();
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
   const { data, error } = await supabase.auth.signUp({
     ...credentials,
-    options: { emailRedirectTo: `${siteUrl}/auth/callback` },
+    options: { emailRedirectTo: `${siteUrl()}/auth/callback` },
   });
 
   if (error) {
@@ -67,6 +115,9 @@ async function signUp(credentials: Credentials): Promise<AuthState> {
   };
 }
 
+const siteUrl = () =>
+  process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+
 function describeError({ code }: { code?: string }): string {
   switch (code) {
     case "invalid_credentials":
@@ -77,6 +128,10 @@ function describeError({ code }: { code?: string }): string {
       return "You already have an account with this email. Log in instead.";
     case "weak_password":
       return "That password is too easy to guess. Use a longer one.";
+    case "same_password":
+      return "That's already your password. Choose a new one.";
+    case "reauthentication_needed":
+      return "For your safety, use “Forgot password” to change it.";
     case "over_email_send_rate_limit":
     case "over_request_rate_limit":
       return "Too many attempts. Wait a few minutes, then try again.";
