@@ -1,6 +1,12 @@
 import { beforeAll, expect, it } from "vitest";
 
-import { createVault, open, seal, unlockVault } from "@/core/vault/crypto";
+import {
+  changePassphrase,
+  createVault,
+  open,
+  seal,
+  unlockVault,
+} from "@/core/vault/crypto";
 
 let vault: Awaited<ReturnType<typeof createVault>>;
 beforeAll(async () => {
@@ -44,4 +50,17 @@ it("refuses an entry that was changed or moved", async () => {
 
 it("doesn't let page code read the key", async () => {
   await expect(crypto.subtle.exportKey("raw", vault.key)).rejects.toThrow();
+});
+
+it("changes the passphrase without touching the entries", async () => {
+  const sealed = await seal(vault.key, "hello", "secret:1");
+  const old = "mango lassi on the terrace";
+  expect(
+    await changePassphrase("wrong", "new one here", vault.header),
+  ).toBeNull();
+
+  const header = await changePassphrase(old, "new one here", vault.header);
+  expect(await unlockVault(old, header!)).toBeNull();
+  const key = await unlockVault("new one here", header!);
+  expect(await open(key!, sealed, "secret:1")).toBe("hello");
 });

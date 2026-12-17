@@ -7,9 +7,11 @@ Parked at B2 pillar 14                   ->  shelf      "Where did I park?" find
 PNR 4521890765, Mathura train on 20 Dec  ->  shelf      "PNR for 20 Dec" finds it by travel date
 wifi password is mango-42                ->  locker     encrypted before it leaves the device
 Dear diary, today was good               ->  diary      only you can read it
-Rent 12000 due on 1st                    ->  bills      with email reminders
+Rent 12000 due on 1st every month        ->  bills      comes back each month, with reminders
 Lent Rahul 2000                          ->  money      an exact balance for each person
 ```
+
+It installs on a phone like any other app. On Android, share a WhatsApp message, ticket SMS or bill straight into it.
 
 The front page runs the real reading rules in the browser, so anyone can try it without an account.
 
@@ -38,7 +40,11 @@ passphrase --PBKDF2, 600,000 rounds--> wrapping key --unlocks--> data key --AES-
 
 The AI only copies words out of a message. Code turns "2k" into paise, and SQL works out every balance, so a balance can't be invented.
 
-Reminders wait in Postgres, because QStash's free plan holds a message for 7 days at most. A daily job hands over the ones that are close, and QStash delivers each at its exact time. Paid bills are skipped at delivery.
+Reminders wait in Postgres, because QStash's free plan holds a message for 7 days at most. A daily job hands over the ones that are close, and QStash delivers each at its exact time: as a phone notification, or by email if the user has none turned on. Finished bills are skipped at delivery.
+
+## On the phone
+
+`public/sw.js` runs in the background and does three things: shows a page when there's no internet, receives shared items, and shows notifications. Shared items wait on the device until the app has checked them, because one could be a password. Private pages are never stored offline.
 
 ## Structure
 
@@ -59,6 +65,7 @@ Reminders wait in Postgres, because QStash's free plan holds a message for 7 day
 | `npm run eval`         | Golden set with rules only                      |
 | `npm run eval -- --ai` | Golden set with the AI model (needs an API key) |
 | `npm run check`        | Everything CI runs, except the build            |
+| `npm run push:keys`    | Make the two keys for phone notifications       |
 | `npm run db:generate`  | Create a migration after changing the schema    |
 | `npm run db:migrate`   | Apply migrations to Supabase                    |
 

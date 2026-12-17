@@ -170,7 +170,7 @@ describe("reminders", () => {
     const result = await deliverReminder(
       user.db,
       message,
-      async (email) => void emails.push(email),
+      { push: null, email: async (email) => void emails.push(email) },
       "https://life.example",
       new Date(),
     );
@@ -220,8 +220,11 @@ describe("reminders", () => {
       deliverReminder(
         user.db,
         message,
-        async () => {
-          throw new Error("Resend is down");
+        {
+          push: null,
+          email: async () => {
+            throw new Error("Resend is down");
+          },
         },
         "https://life.example",
         new Date(),

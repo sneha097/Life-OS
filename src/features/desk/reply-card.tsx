@@ -22,7 +22,8 @@ export function ReplyCard({ item, today }: { item: FeedItem; today: IsoDate }) {
       return (
         <div className="flex items-center justify-between gap-4">
           <DueSummary due={reply.due} today={today} />
-          <UndoButton inputId={inputId} />
+          {/* Undoing a finished bill would also remove its payments. */}
+          {reply.due.status === "pending" && <UndoButton inputId={inputId} />}
         </div>
       );
     case "question":

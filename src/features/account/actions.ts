@@ -1,0 +1,76 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+
+import { createSupabaseClient } from "@/server/auth/supabase";
+import { removeFiles } from "@/server/files/storage";
+import { getPushSender, isPushService } from "@/server/push/send";
+import * as account from "@/server/services/account";
+import { getServiceContext } from "@/server/services/context";
+import { addDevice, removeDevice } from "@/server/services/notifications";
+import { vaultHeaderSchema } from "@/features/vault/schemas";
+
+const key = z
+  .string()
+  .max(200)
+  .regex(/^[\w-]+=*$/);
+const deviceSchema = z.object({
+  endpoint: z.string().max(1000).refine(isPushService),
+  p256dh: key,
+  auth: key,
+});
+
+/** Saves this device, and sends a first notification to prove it works. */
+export async function turnOnNotifications(
+  device: z.infer<typeof deviceSchema>,
+): Promise<boolean> {
+  const context = await getServiceContext();
+  const target = deviceSchema.parse(device);
+  const push = getPushSender();
+  if (!push) return false;
+
+  const result = await push(target, {
+    title: "Notifications are on",
+    body: "I'll remind you about bills and tasks here.",
+    tag: "welcome",
+    url: "/bills",
+  });
+  if (result === "gone") return false;
+  await addDevice(context, target);
+  return true;
+}
+
+export async function turnOffNotifications(endpoint: string): Promise<void> {
+  await removeDevice(
+    await getServiceContext(),
+    z.string().max(1000).parse(endpoint),
+  );
+}
+
+/** Receives the locked key again after it was re-locked in the browser. */
+export async function saveNewVaultHeader(
+  header: z.infer<typeof vaultHeaderSchema>,
+): Promise<void> {
+  const context = await getServiceContext();
+  await account.replaceVaultHeader(context, vaultHeaderSchema.parse(header));
+  revalidatePath("/", "layout");
+}
+
+/** Returns false if it failed. On success it leaves for the front page. */
+export async function deleteMyAccount(): Promise<false> {
+  const context = await getServiceContext();
+  try {
+    // Files first: once the account is gone, nobody may remove them.
+    await removeFiles(await account.listFilePaths(context));
+    await account.deleteAccount(context);
+  } catch (error) {
+    const reason = error instanceof Error ? error.name : "unknown error";
+    console.error(`Deleting an account failed: ${reason}`);
+    return false;
+  }
+  const supabase = await createSupabaseClient();
+  await supabase.auth.signOut({ scope: "local" });
+  redirect("/");
+}

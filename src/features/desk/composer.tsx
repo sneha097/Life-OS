@@ -1,7 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 
 import { Button } from "@/components/button";
 import { Slip } from "@/components/slip";
@@ -15,7 +21,8 @@ import { SecretForm } from "@/features/vault/secret-form";
 import { VaultGate } from "@/features/vault/vault-gate";
 import { useVault } from "@/features/vault/vault-provider";
 import { sendMessage, uploadBill } from "./actions";
-import { MessageBox } from "./message-box";
+import { MAX_LENGTH, MessageBox } from "./message-box";
+import { takeSharedItems } from "./shared-items";
 import { shrinkPhoto } from "./shrink-photo";
 
 const OFFLINE = "That didn't send. Check your connection and try again.";
@@ -97,6 +104,16 @@ export function Composer({
       setError(await uploadBill(formData).catch(() => OFFLINE));
     });
   }
+
+  const receive = useEffectEvent(
+    ({ text: words, file }: Awaited<ReturnType<typeof takeSharedItems>>) => {
+      if (file) upload(file);
+      else if (words) setText(words.slice(0, MAX_LENGTH)); // they check it first
+    },
+  );
+  useEffect(() => {
+    void takeSharedItems().then(receive);
+  }, []);
 
   /** Nothing private flies across the screen, only a closed envelope. */
   function keptPrivately(place: Place) {

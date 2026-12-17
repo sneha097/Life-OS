@@ -8,7 +8,14 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
-  headers: async () => [{ source: "/(.*)", headers: SECURITY_HEADERS }],
+  headers: async () => [
+    { source: "/(.*)", headers: SECURITY_HEADERS },
+    // Phones should pick up a new worker straight away.
+    {
+      source: "/sw.js",
+      headers: [{ key: "Cache-Control", value: "no-cache" }],
+    },
+  ],
   // Without this, development prints every private message in the terminal.
   logging: { serverFunctions: false },
   experimental: {

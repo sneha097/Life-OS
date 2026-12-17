@@ -13,7 +13,7 @@ import { readBill } from "@/server/files/read-bill";
 import {
   detectFileType,
   MAX_FILE_BYTES,
-  removeFile,
+  removeFiles,
   saveFile,
 } from "@/server/files/storage";
 import { getPublisher } from "@/server/reminders/providers";
@@ -87,7 +87,7 @@ export async function undo(inputId: string): Promise<void> {
 export async function forget(inputId: string): Promise<void> {
   const context = await getServiceContext();
   const path = await inbox.forgetInput(context, inputIdSchema.parse(inputId));
-  if (path) await removeFile(path);
+  if (path) await removeFiles([path]);
   finish(context);
 }
 
@@ -115,7 +115,7 @@ export async function uploadBill(formData: FormData): Promise<ActionError> {
     const name = file.name.slice(0, 120) || "Bill";
     await inbox.addBillFile(context, { inputId, name, path }, details);
   } catch (error) {
-    await removeFile(path); // don't leave a file that no record points to
+    await removeFiles([path]); // don't leave a file that no record points to
     throw error;
   }
   finish(context);

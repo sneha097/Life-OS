@@ -8,7 +8,10 @@ export const metadata: Metadata = {
     "Everything you text yourself, kept where you can find it again.",
 };
 
-export const viewport: Viewport = { themeColor: "#f7b9c6" };
+export const viewport: Viewport = {
+  themeColor: "#d7e7ef",
+  viewportFit: "cover", // lets the bottom bar reach the edge on iPhones
+};
 
 export default function RootLayout({
   children,

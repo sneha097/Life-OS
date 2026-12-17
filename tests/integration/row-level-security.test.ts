@@ -7,6 +7,7 @@ import {
   extractions,
   inputs,
   obligations,
+  pushSubscriptions,
   reminders,
   transactions,
   vaultItems,
@@ -20,6 +21,7 @@ import {
   submitMessage,
   undoInput,
 } from "@/server/services/inbox";
+import { addDevice } from "@/server/services/notifications";
 import { saveVaultHeader, saveVaultItem } from "@/server/services/vault";
 import { getPersonLedger } from "@/server/services/ledger";
 import { createTestDb } from "../helpers/test-db";
@@ -48,6 +50,7 @@ beforeAll(async () => {
     iv: "i",
     ciphertext: "c",
   });
+  await addDevice(alice, { endpoint: "e", p256dh: "p", auth: "a" });
   aliceInputId = (await getFeed(alice)).at(-1)!.inputId;
   [{ id: alicePersonId }] = await testDb.db.select().from(entities);
 });
@@ -62,6 +65,7 @@ it.each([
   ["reminders", reminders],
   ["vaults", vaults],
   ["vault items", vaultItems],
+  ["push subscriptions", pushSubscriptions],
 ])("Bob can't see Alice's %s", async (_, table) => {
   const count = (user: ServiceContext) =>
     asUser(user.db, user.userId, (tx) => tx.$count(table));

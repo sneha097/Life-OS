@@ -3,7 +3,7 @@
 import { Button } from "@/components/button";
 import { type Reading, readMessage } from "@/core/memory/place";
 
-const MAX_LENGTH = 1000;
+export const MAX_LENGTH = 1000;
 
 interface MessageBoxProps {
   text: string;
@@ -23,7 +23,7 @@ export function MessageBox({
 
   return (
     <form
-      className="bg-paper p-3 shadow-[0_3px_0_var(--color-skirting)] outline-2 outline-transparent focus-within:outline-ink"
+      className="bg-paper p-3 shadow-[0_4px_0_var(--color-brass)] outline-2 outline-transparent focus-within:outline-ink"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
