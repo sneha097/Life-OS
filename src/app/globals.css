@@ -1,19 +1,51 @@
 @import "tailwindcss";
 @import "@fontsource-variable/anek-latin";
+@import "@fontsource/yatra-one/400.css";
+@import "@fontsource/kalam/400.css";
 
-/* Colours come from the bahi-khata, India's red cloth-bound account book. */
+/*
+ * A kirana shop: turmeric walls, an indigo signboard, a striped awning, paper
+ * slips and a tear-off wall calendar.
+ *   sign  Yatra One, lettering based on hand-painted Mumbai railway signs
+ *   hand  Kalam, for words the user wrote
+ *   sans  Anek Latin, for everything LIFE OS says
+ */
 @theme {
   --font-sans: "Anek Latin Variable", system-ui, sans-serif;
+  --font-sign: "Yatra One", "Anek Latin Variable", sans-serif;
+  --font-hand: "Kalam", "Anek Latin Variable", cursive;
 
-  --color-page: #f5f6f9;
-  --color-sheet: #ffffff;
-  --color-ink: #1b2135;
-  --color-muted: #5d6579;
-  --color-rule: #d8dce6;
-  --color-cloth: #a3192e;
-  --color-cloth-dark: #7f1023;
-  --color-cloth-tint: #fbebed;
-  --color-owed: #14693f;
+  --color-haldi: #ffcb45;
+  --color-haldi-light: #ffedb3;
+  --color-paper: #ffffff;
+  --color-ink: #211c66;
+  --color-muted: #5c587f;
+  --color-rule: #d9d5ea;
+  --color-rani: #cc1257;
+  --color-rani-dark: #a30c44;
+  --color-leaf: #07704a;
+
+  --animate-print: print 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-stamp: stamp 260ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+
+  @keyframes print {
+    from {
+      clip-path: inset(0 0 100% 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  @keyframes stamp {
+    from {
+      opacity: 0;
+      transform: rotate(-4deg) scale(2);
+    }
+    to {
+      opacity: 1;
+      transform: rotate(-11deg) scale(1);
+    }
+  }
 }
 
 @layer base {
@@ -22,20 +54,47 @@
   }
 
   body {
-    background: var(--color-page);
+    background: var(--color-haldi);
     color: var(--color-ink);
     font-size: 1.0625rem;
-    line-height: 1.5;
+    line-height: 1.45;
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-cloth);
+    outline: 3px solid var(--color-ink);
     outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
   }
 }
 
 @utility amount {
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 650;
   white-space: nowrap;
+}
+
+/* Paper with a torn lower edge. */
+@utility slip {
+  --tooth: 10px;
+  background: var(--color-paper);
+  padding-bottom: var(--tooth);
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth)) no-repeat,
+    conic-gradient(from -45deg at bottom, #000 90deg, #0000 0) bottom /
+      calc(var(--tooth) * 2) var(--tooth) repeat-x;
+}
+
+/* The shop's striped awning. */
+@utility awning {
+  height: 26px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='26'%3E%3Cpath d='M0 0h28v12a14 14 0 0 1-28 0z' fill='%23cc1257'/%3E%3Cpath d='M28 0h28v12a14 14 0 0 1-28 0z' fill='%23ffedb3'/%3E%3C/svg%3E")
+    repeat-x center top;
 }

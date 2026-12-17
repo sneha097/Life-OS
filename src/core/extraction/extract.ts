@@ -12,10 +12,19 @@ export async function extract(
   message: string,
   askAi: AiExtractor | null,
 ): Promise<Draft> {
-  const byRules = extractWithRules(message);
-  if (byRules) return toDraft(byRules, "rules");
-  if (!askAi) return toDraft(EMPTY_EXTRACTION, "rules");
+  return (
+    readWithRules(message) ??
+    (askAi ? readWithAi(message, askAi) : toDraft(EMPTY_EXTRACTION, "rules"))
+  );
+}
 
+/** Returns null when the rules aren't sure. */
+export function readWithRules(message: string): Draft | null {
+  const extraction = extractWithRules(message);
+  return extraction && toDraft(extraction, "rules");
+}
+
+async function readWithAi(message: string, askAi: AiExtractor): Promise<Draft> {
   try {
     const grounded = groundInMessage(await askAi(message), message);
     return toDraft(checkAiExtraction(grounded, message), "ai");
@@ -29,6 +38,10 @@ export async function extract(
 }
 
 function checkAiExtraction(extraction: Extraction, message: string) {
+  if (extraction.intent === "add_due") {
+    const date = findDatePhrase(message)?.text ?? null;
+    return { ...extraction, dateText: extraction.dateText ?? date };
+  }
   if (extraction.intent !== "log_transaction") return extraction;
 
   const date = findDatePhrase(message);

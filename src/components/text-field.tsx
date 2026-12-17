@@ -11,12 +11,12 @@ export function TextField({
   ...props
 }: TextFieldProps) {
   return (
-    <label className="block flex-1">
-      <span className={hideLabel ? "sr-only" : "mb-1 block font-medium"}>
+    <label className="block min-w-0 flex-1">
+      <span className={hideLabel ? "sr-only" : "mb-1 block font-semibold"}>
         {label}
       </span>
       <input
-        className="min-h-10 w-full rounded-md border border-rule bg-sheet px-3 placeholder:text-muted"
+        className="min-h-11 w-full rounded-md border border-muted/60 bg-paper px-3 placeholder:text-muted"
         {...props}
       />
     </label>

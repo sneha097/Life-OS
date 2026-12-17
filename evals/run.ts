@@ -9,9 +9,11 @@ import { z } from "zod";
 
 import { DEFAULT_TIME_ZONE } from "@/core/dates";
 import { extract } from "@/core/extraction/extract";
-import { INTENTS } from "@/core/extraction/schema";
+import { type Draft, INTENTS } from "@/core/extraction/schema";
 import { parseAmount } from "@/core/money";
 import { MOVEMENT_NAMES } from "@/core/movements";
+import { questionSchema } from "@/core/resolution/question";
+import { resolveDue } from "@/core/resolution/resolve-due";
 import { resolveTransaction } from "@/core/resolution/resolve";
 
 /** A Wednesday. Expected dates in the golden set are relative to it. */
@@ -31,7 +33,7 @@ const goldenSchema = z.array(
       amountPaise: z.int().positive().nullable(),
       person: z.string().nullable(),
       date: z.iso.date().nullable(),
-      asks: z.enum(["amount", "movement", "person", "date"]).nullable(),
+      asks: questionSchema.shape.field.nullable(),
     }),
   }),
 );
@@ -107,9 +109,11 @@ async function read(
   askAi: Parameters<typeof extract>[1],
 ): Promise<Actual> {
   const draft = await extract(message, askAi);
+  if (draft.intent === "add_due") return readDue(draft);
   const isTransaction = draft.intent === "log_transaction";
   const context = {
     people: [],
+    openBills: [],
     receivedAt: RECEIVED_AT,
     timeZone: DEFAULT_TIME_ZONE,
   };
@@ -136,6 +140,24 @@ async function read(
         ? filled.transaction.occurredOn
         : null,
     asks: asks?.status === "ask" ? asks.question.field : null,
+  };
+}
+
+/** For a bill or reminder, "person" holds its title. */
+function readDue(draft: Draft): Actual {
+  const context = { receivedAt: RECEIVED_AT, timeZone: DEFAULT_TIME_ZONE };
+  const asks = resolveDue(draft, context);
+  const filled = resolveDue(
+    { ...draft, purpose: "Something", dueKind: "task", timeText: null },
+    context,
+  );
+  return {
+    intent: draft.intent,
+    movement: null,
+    amountPaise: draft.amountText ? parseAmount(draft.amountText) : null,
+    person: draft.purpose,
+    date: filled.status === "ready" ? filled.due.dueOn : null,
+    asks: asks.status === "ask" ? asks.question.field : null,
   };
 }
 

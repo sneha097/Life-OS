@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 
 import type { Direction, TransactionKind } from "@/core/movements";
 import type { Transaction } from "@/server/db/as-user";
@@ -62,36 +62,52 @@ export async function getPersonLedger(
   tx: Transaction,
   personId: string,
 ): Promise<PersonLedger | null> {
-  const [summary] = await tx
-    .select({
-      personId: entities.id,
-      name: entities.displayName,
-      balancePaise,
-      expensesPaise,
-    })
-    .from(entities)
-    .leftJoin(transactions, eq(transactions.counterpartyId, entities.id))
-    .where(and(eq(entities.id, personId), eq(entities.type, "person")))
-    .groupBy(entities.id, entities.displayName);
+  return (await getPersonLedgers(tx, [personId])).get(personId) ?? null;
+}
 
-  if (!summary) return null;
+/** Loads any number of ledgers with two queries, sent together. */
+export async function getPersonLedgers(
+  tx: Transaction,
+  personIds: string[],
+): Promise<Map<string, PersonLedger>> {
+  if (personIds.length === 0) return new Map();
 
-  const entries = await tx
-    .select({
-      id: transactions.id,
-      kind: transactions.kind,
-      direction: transactions.direction,
-      amountPaise: transactions.amountPaise,
-      occurredOn: transactions.occurredOn,
-      purpose: transactions.purpose,
-      sourceText: inputs.rawText,
-    })
-    .from(transactions)
-    .innerJoin(inputs, eq(inputs.id, transactions.sourceInputId))
-    .where(eq(transactions.counterpartyId, personId))
-    .orderBy(desc(transactions.occurredOn), desc(transactions.createdAt));
+  const [summaries, entries] = await Promise.all([
+    tx
+      .select({
+        personId: entities.id,
+        name: entities.displayName,
+        balancePaise,
+        expensesPaise,
+      })
+      .from(entities)
+      .leftJoin(transactions, eq(transactions.counterpartyId, entities.id))
+      .where(and(inArray(entities.id, personIds), eq(entities.type, "person")))
+      .groupBy(entities.id, entities.displayName),
+    tx
+      .select({
+        personId: transactions.counterpartyId,
+        id: transactions.id,
+        kind: transactions.kind,
+        direction: transactions.direction,
+        amountPaise: transactions.amountPaise,
+        occurredOn: transactions.occurredOn,
+        purpose: transactions.purpose,
+        sourceText: inputs.rawText,
+      })
+      .from(transactions)
+      .innerJoin(inputs, eq(inputs.id, transactions.sourceInputId))
+      .where(inArray(transactions.counterpartyId, personIds))
+      .orderBy(desc(transactions.occurredOn), desc(transactions.createdAt)),
+  ]);
 
-  return { ...summary, entries };
+  const entriesByPerson = Map.groupBy(entries, (entry) => entry.personId);
+  return new Map(
+    summaries.map((summary) => [
+      summary.personId,
+      { ...summary, entries: entriesByPerson.get(summary.personId) ?? [] },
+    ]),
+  );
 }
 
 function sumPaise(value: SQL) {

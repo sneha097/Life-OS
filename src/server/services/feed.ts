@@ -1,14 +1,15 @@
 import "server-only";
-import { eq, inArray } from "drizzle-orm";
 
+import type { BillDetails } from "@/core/bills/read-bill-text";
+import { parseAmount } from "@/core/money";
 import { toDisplayName } from "@/core/resolution/match-person";
 import type { Question } from "@/core/resolution/question";
 import { asUser, type Transaction } from "@/server/db/as-user";
-import { entities, transactions } from "@/server/db/schema";
 import type { ServiceContext } from "./context";
+import { type Due, listDues } from "./dues";
 import { listRecentInputs } from "./inbox";
 import {
-  getPersonLedger,
+  getPersonLedgers,
   type LedgerEntry,
   listBalances,
   type PersonBalance,
@@ -17,55 +18,87 @@ import {
 
 export type SavedTransaction = Omit<LedgerEntry, "sourceText"> & {
   personName: string | null;
+  /** The bill this payment settled. */
+  paidBillTitle: string | null;
 };
 
 export type Reply =
   | { type: "saved"; transaction: SavedTransaction }
+  | { type: "due"; due: Omit<Due, "fileInputId"> }
   | { type: "question"; question: Question }
+  | { type: "bill_details"; details: BillDetails }
   | { type: "person_history"; ledger: PersonLedger }
   | { type: "who_owes"; balances: PersonBalance[] }
+  | { type: "whats_due"; dues: Due[] }
   | { type: "undone" }
   | { type: "message"; text: string };
 
 export interface FeedItem {
   inputId: string;
   text: string;
-  receivedAt: Date;
+  isFile: boolean;
   reply: Reply;
+}
+
+export interface Home {
+  items: FeedItem[];
+  dues: Due[];
 }
 
 const FEED_SIZE = 30;
 
-/** The conversation. Every balance in it is calculated at load time. */
-export async function getFeed(context: ServiceContext): Promise<FeedItem[]> {
+/** The inbox page. Every balance in it is calculated at load time. */
+export async function getHome(context: ServiceContext): Promise<Home> {
   return asUser(context.db, context.userId, async (tx) => {
-    const rows = await listRecentInputs(tx, FEED_SIZE);
-    const saved = await savedTransactions(
-      tx,
-      rows.map((row) => row.id),
-    );
+    const [rows, dues] = await Promise.all([
+      listRecentInputs(tx, FEED_SIZE),
+      listDues(tx, context.now),
+    ]);
+    const answers = await loadAnswers(tx, rows, dues);
 
-    const items: FeedItem[] = [];
-    for (const row of rows) {
-      items.push({
+    return {
+      dues: answers.dues,
+      items: rows.map((row) => ({
         inputId: row.id,
         text: row.rawText,
-        receivedAt: row.receivedAt,
-        reply: await buildReply(tx, row, saved.get(row.id)),
-      });
-    }
-    return items;
+        isFile: row.kind === "file",
+        reply: buildReply(row, answers),
+      })),
+    };
   });
 }
 
 type InputRow = Awaited<ReturnType<typeof listRecentInputs>>[number];
 
-async function buildReply(
+interface Answers {
+  ledgers: Map<string, PersonLedger>;
+  balances: PersonBalance[];
+  dues: Due[];
+}
+
+/** Loads live answers once each, however many times they were asked for. */
+async function loadAnswers(
   tx: Transaction,
-  row: InputRow,
-  transaction: SavedTransaction | undefined,
-): Promise<Reply> {
-  const { draft, question, status } = row;
+  rows: InputRow[],
+  dues: Due[],
+): Promise<Answers> {
+  const personIds = rows.flatMap(({ draft }) =>
+    draft?.intent === "person_history" &&
+    draft.personChoice?.type === "existing"
+      ? [draft.personChoice.entityId]
+      : [],
+  );
+  const asksWhoOwes = rows.some(({ draft }) => draft?.intent === "who_owes");
+
+  const [ledgers, balances] = await Promise.all([
+    getPersonLedgers(tx, [...new Set(personIds)]),
+    asksWhoOwes ? listBalances(tx) : [],
+  ]);
+  return { ledgers, balances, dues };
+}
+
+function buildReply(row: InputRow, answers: Answers): Reply {
+  const { draft, question, status, transaction, due } = row;
 
   if (!draft) {
     return message(
@@ -73,21 +106,46 @@ async function buildReply(
     );
   }
   if (status === "undone") return { type: "undone" };
+  if (question?.field === "bill_details") {
+    return {
+      type: "bill_details",
+      details: {
+        title: draft.purpose,
+        amountPaise: draft.amountText ? parseAmount(draft.amountText) : null,
+        dueOn: draft.dueOn ?? null,
+      },
+    };
+  }
   if (question) return { type: "question", question };
-  if (transaction) return { type: "saved", transaction };
+  if (due) return { type: "due", due };
+  if (transaction) {
+    return {
+      type: "saved",
+      transaction: {
+        ...transaction,
+        personName: row.personName,
+        paidBillTitle: row.paidBillTitle,
+      },
+    };
+  }
 
   switch (draft.intent) {
-    case "who_owes": {
-      const balances = await listBalances(tx);
+    case "whats_due":
+      return {
+        type: "whats_due",
+        dues: answers.dues.filter((item) => item.status === "pending"),
+      };
+    case "who_owes":
       return {
         type: "who_owes",
-        balances: balances.filter((balance) => balance.balancePaise !== 0),
+        balances: answers.balances.filter(
+          (person) => person.balancePaise !== 0,
+        ),
       };
-    }
     case "person_history": {
       const ledger =
         draft.personChoice?.type === "existing"
-          ? await getPersonLedger(tx, draft.personChoice.entityId)
+          ? answers.ledgers.get(draft.personChoice.entityId)
           : null;
       return ledger
         ? { type: "person_history", ledger }
@@ -97,43 +155,17 @@ async function buildReply(
     }
     case "future_plan":
       return message(
-        "This hasn't happened yet, so I didn't record it. Bills and reminders are coming in the next version.",
+        "That hasn't happened yet, so I left it out. To save it, add a day: “Remind me to call Mom tomorrow at 5pm”.",
       );
     case "multiple_amounts":
       return message(
-        "I found more than one amount, so I didn't record anything. Send one payment at a time.",
+        "I found more than one amount, so I didn't record anything. Send one at a time.",
       );
     default:
       return message(
-        "I didn't understand that, so I didn't record anything. Try “Lent Rahul 2000” or “Spent 450 on groceries”.",
+        "I didn't get that, so I didn't record anything. Try “Lent Rahul 2000” or “Rent 12000 due on 1st”.",
       );
   }
-}
-
-async function savedTransactions(
-  tx: Transaction,
-  inputIds: string[],
-): Promise<Map<string, SavedTransaction>> {
-  if (inputIds.length === 0) return new Map();
-
-  const rows = await tx
-    .select({
-      inputId: transactions.sourceInputId,
-      id: transactions.id,
-      kind: transactions.kind,
-      direction: transactions.direction,
-      amountPaise: transactions.amountPaise,
-      occurredOn: transactions.occurredOn,
-      purpose: transactions.purpose,
-      personName: entities.displayName,
-    })
-    .from(transactions)
-    .leftJoin(entities, eq(entities.id, transactions.counterpartyId))
-    .where(inArray(transactions.sourceInputId, inputIds));
-
-  return new Map(
-    rows.map(({ inputId, ...transaction }) => [inputId, transaction]),
-  );
 }
 
 const message = (text: string): Reply => ({ type: "message", text });

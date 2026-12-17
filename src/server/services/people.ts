@@ -36,12 +36,15 @@ export async function savePerson(
     return person.id;
   }
 
-  await tx
+  const [added] = await tx
     .insert(entities)
     .values({ userId, type: "person", displayName: person.displayName })
-    .onConflictDoNothing(); // two messages sent at once may add the same person
+    .onConflictDoNothing()
+    .returning({ id: entities.id });
+  if (added) return added.id;
 
-  const [saved] = await tx
+  // Another message sent at the same moment added this person first.
+  const [existing] = await tx
     .select({ id: entities.id })
     .from(entities)
     .where(
@@ -50,5 +53,5 @@ export async function savePerson(
         sql`lower(${entities.displayName}) = lower(${person.displayName})`,
       ),
     );
-  return saved.id;
+  return existing.id;
 }

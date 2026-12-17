@@ -3,7 +3,13 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { supabaseConfig } from "@/server/auth/config";
 
-const PUBLIC_PATHS = ["/login", "/auth/callback"];
+/** The /api routes check a signature or a secret instead of a login. */
+const PUBLIC_PATHS = [
+  "/login",
+  "/auth/callback",
+  "/api/reminders",
+  "/api/cron/reminders",
+];
 
 /** Keeps the session fresh and sends logged-out visitors to the login page. */
 export async function proxy(request: NextRequest) {

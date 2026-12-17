@@ -30,8 +30,8 @@ export function QuestionCard({
   }
 
   return (
-    <div className="max-w-xl space-y-3 rounded-lg border border-cloth/30 bg-cloth-tint p-4">
-      <p className="font-medium">{question.prompt}</p>
+    <div className="space-y-3">
+      <p className="text-lg font-semibold">{question.prompt}</p>
 
       {question.options.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -74,7 +74,7 @@ export function QuestionCard({
       )}
 
       {error && (
-        <p role="alert" className="text-cloth">
+        <p role="alert" className="font-semibold text-rani">
           {error}
         </p>
       )}

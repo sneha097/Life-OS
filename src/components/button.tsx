@@ -1,9 +1,9 @@
 import type { ComponentProps } from "react";
 
 const STYLES = {
-  primary: "bg-cloth text-white hover:bg-cloth-dark",
-  secondary: "border border-rule bg-sheet text-ink hover:border-cloth",
-  quiet: "text-muted underline-offset-4 hover:text-ink hover:underline",
+  primary: "bg-rani px-4 text-white hover:bg-rani-dark",
+  secondary: "bg-haldi-light px-4 text-ink hover:bg-haldi",
+  quiet: "px-1 text-muted underline-offset-4 hover:text-ink hover:underline",
 };
 
 interface ButtonProps extends ComponentProps<"button"> {
@@ -16,11 +16,10 @@ export function Button({
   className = "",
   ...props
 }: ButtonProps) {
-  const padding = variant === "quiet" ? "px-1" : "px-4";
   return (
     <button
       type={type}
-      className={`min-h-10 rounded-md ${padding} font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${STYLES[variant]} ${className}`}
+      className={`min-h-11 cursor-pointer rounded-md py-1.5 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${STYLES[variant]} ${className}`}
       {...props}
     />
   );

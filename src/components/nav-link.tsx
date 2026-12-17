@@ -17,7 +17,7 @@ export function NavLink({
     <Link
       href={href}
       aria-current={isCurrent ? "page" : undefined}
-      className="border-b-2 border-transparent py-2 text-muted hover:text-ink aria-[current=page]:border-cloth aria-[current=page]:text-ink"
+      className="rounded-md px-2.5 py-2 font-semibold text-white outline-offset-0 hover:bg-white/15 focus-visible:outline-haldi aria-[current=page]:bg-haldi aria-[current=page]:text-ink sm:px-4"
     >
       {children}
     </Link>

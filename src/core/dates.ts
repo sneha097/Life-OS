@@ -38,13 +38,17 @@ const DATE_PATTERN = new RegExp(
   String.raw`(?<![\p{L}\p{N}/-])(?:on\s+)?(?:the\s+)?(?:` +
     [
       String.raw`\d{4}-\d{2}-\d{2}`,
-      String.raw`\d{1,2}[/-]\d{1,2}(?:[/-]\d{4})?`,
-      `${DAY}\\s+(?:of\\s+)?${MONTH}(?:,?\\s+\\d{4})?`,
-      `${MONTH}\\s+${DAY}(?:,?\\s+\\d{4})?`,
+      String.raw`\d{1,2}[/-]\d{1,2}(?:[/-]20\d{2})?`,
+      `${DAY}(?:\\s+|-)(?:of\\s+)?${MONTH}(?:(?:,?\\s+|-)20\\d{2})?`,
+      `${MONTH}\\s+${DAY}(?:,?\\s+20\\d{2})?`,
       String.raw`\d{1,2}(?:st|nd|rd|th)`,
+      String.raw`\d{1,2}\s+tarikh`,
+      String.raw`day after tomorrow|tomorrow`,
+      String.raw`in\s+\d{1,3}\s+days?`,
+      String.raw`\d{1,3}\s+din\s+(?:baad|mein|me)`,
       String.raw`day before yesterday|yesterday|today|aaj|kal|parson?`,
       String.raw`\d{1,3}\s+(?:days?\s+ago|din\s+pehle)`,
-      `(?:last\\s+)?(?:${WEEKDAYS.join("|")})`,
+      `(?:(?:last|next|this)\\s+)?(?:${WEEKDAYS.join("|")})`,
     ].join("|") +
     String.raw`)(?![\p{L}\p{N}/]|-\d)`,
   "iu",
@@ -125,26 +129,88 @@ export function resolveDatePhrase(
     return dayAndMonth(+numeric[1], +numeric[2], numeric[3], today);
   }
 
-  const dayFirst =
-    /^(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]+)(?:,?\s+(\d{4}))?$/.exec(
-      text,
-    );
-  if (dayFirst) {
-    const month = MONTHS.indexOf(dayFirst[2].slice(0, 3)) + 1;
-    return dayAndMonth(+dayFirst[1], month, dayFirst[3], today);
-  }
+  const named = readNamedMonth(text);
+  if (named) return dayAndMonth(named.day, named.month, named.year, today);
 
-  const monthFirst =
-    /^([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?$/.exec(text);
-  if (monthFirst) {
-    const month = MONTHS.indexOf(monthFirst[1].slice(0, 3)) + 1;
-    return dayAndMonth(+monthFirst[2], month, monthFirst[3], today);
-  }
-
-  const dayOnly = /^(\d{1,2})(?:st|nd|rd|th)$/.exec(text);
+  const dayOnly = /^(\d{1,2})(?:st|nd|rd|th|\s+tarikh)$/.exec(text);
   if (dayOnly) return latestDayOfMonth(+dayOnly[1], today);
 
   return { status: "invalid" };
+}
+
+/**
+ * The same phrases, for something that hasn't happened yet: "kal" means
+ * tomorrow, "Friday" the next one and "1st" the next 1st of a month.
+ */
+export function resolveDuePhrase(
+  phrase: string,
+  today: IsoDate,
+): DateResolution {
+  const text = phrase
+    .toLowerCase()
+    .replace(/^(?:on\s+)?(?:the\s+)?/, "")
+    .trim();
+
+  if (/^(today|aaj)$/.test(text)) return resolved(today);
+  if (/^(tomorrow|kal)$/.test(text)) return resolved(addDays(today, 1));
+  if (/^(day after tomorrow|parson?)$/.test(text)) {
+    return resolved(addDays(today, 2));
+  }
+  const daysAhead =
+    /^in\s+(\d+)\s+days?$/.exec(text) ??
+    /^(\d+)\s+din\s+(?:baad|mein|me)$/.exec(text);
+  if (daysAhead) return resolved(addDays(today, Number(daysAhead[1])));
+
+  const weekday = /^(next\s+|this\s+)?([a-z]+day)$/.exec(text);
+  if (weekday && WEEKDAYS.includes(weekday[2])) {
+    const ahead =
+      (WEEKDAYS.indexOf(weekday[2]) - toUtc(today).getUTCDay() + 7) % 7;
+    const nearest = addDays(today, ahead);
+    // People disagree about "next Friday", and "Friday" on a Friday is unclear.
+    return ahead === 0 || weekday[1]?.startsWith("next")
+      ? { status: "ambiguous", options: [nearest, addDays(nearest, 7)] }
+      : resolved(nearest);
+  }
+
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  const numeric = /^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?$/.exec(text);
+  const named = readNamedMonth(text);
+  const parts = iso
+    ? { day: +iso[3], month: +iso[2], year: iso[1] }
+    : numeric
+      ? { day: +numeric[1], month: +numeric[2], year: numeric[3] }
+      : named;
+  if (parts) return nextDayAndMonth(parts, today);
+
+  const dayOnly = /^(\d{1,2})(?:st|nd|rd|th|\s+tarikh)$/.exec(text);
+  if (dayOnly) return nextDayOfMonth(+dayOnly[1], today);
+
+  return { status: "invalid" };
+}
+
+/** Negative when the date has passed. */
+export function daysUntil(date: IsoDate, today: IsoDate): number {
+  return Math.round((toUtc(date).getTime() - toUtc(today).getTime()) / DAY_MS);
+}
+
+/** The exact moment a wall clock in this time zone shows a date and time. */
+export function instantInTimeZone(
+  date: IsoDate,
+  time: string,
+  timeZone: string,
+): Date {
+  const asIfUtc = new Date(`${date}T${time}:00Z`);
+  const shown = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    timeZoneName: "longOffset",
+  })
+    .formatToParts(asIfUtc)
+    .find((part) => part.type === "timeZoneName")!.value;
+  const offset = /GMT([+-])(\d{2}):(\d{2})/.exec(shown);
+  if (!offset) return asIfUtc; // plain "GMT"
+  const minutes = Number(offset[2]) * 60 + Number(offset[3]);
+  const sign = offset[1] === "+" ? 1 : -1;
+  return new Date(asIfUtc.getTime() - sign * minutes * 60_000);
 }
 
 export function formatDate(date: IsoDate): string {
@@ -169,6 +235,56 @@ function resolveWeekday(
   return saidLast
     ? resolved(lastWeek)
     : { status: "ambiguous", options: [today, lastWeek] };
+}
+
+function readNamedMonth(text: string) {
+  const dayFirst =
+    /^(\d{1,2})(?:st|nd|rd|th)?[\s-]+(?:of\s+)?([a-z]{3,9})(?:[,\s-]+(\d{4}))?$/.exec(
+      text,
+    );
+  const monthFirst =
+    /^([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?$/.exec(text);
+  const [name, day, year] = dayFirst
+    ? [dayFirst[2], dayFirst[1], dayFirst[3]]
+    : monthFirst
+      ? [monthFirst[1], monthFirst[2], monthFirst[3]]
+      : [];
+  const month = name ? MONTHS.indexOf(name.slice(0, 3)) + 1 : 0;
+  return month > 0 ? { day: Number(day), month, year } : null;
+}
+
+function nextDayAndMonth(
+  { day, month, year }: { day: number; month: number; year?: string },
+  today: IsoDate,
+): DateResolution {
+  if (year) {
+    const date = buildDate(Number(year), month, day);
+    return date ? resolved(date) : { status: "invalid" };
+  }
+  const thisYear = Number(today.slice(0, 4));
+  const current = buildDate(thisYear, month, day);
+  const next = buildDate(thisYear + 1, month, day);
+  if (current && current >= today) return resolved(current);
+  if (!next) return { status: "invalid" };
+  // "Due 10 Dec", said on 16 Dec, is more likely overdue than a year away.
+  return current && daysUntil(current, today) > -MAX_DAYS_BACK_WITHOUT_YEAR
+    ? { status: "ambiguous", options: [current, next] }
+    : resolved(next);
+}
+
+function nextDayOfMonth(day: number, today: IsoDate): DateResolution {
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  for (let ahead = 0; ahead < 3; ahead += 1) {
+    const index = month - 1 + ahead;
+    const date = buildDate(
+      year + Math.floor(index / 12),
+      (index % 12) + 1,
+      day,
+    );
+    if (date && date >= today) return resolved(date);
+  }
+  return { status: "invalid" };
 }
 
 function dayAndMonth(

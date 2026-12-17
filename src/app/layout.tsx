@@ -8,7 +8,7 @@ export const metadata: Metadata = {
     "Tell it anything. It keeps track of what you owe, what is due and what you will need to find again.",
 };
 
-export const viewport: Viewport = { themeColor: "#a3192e" };
+export const viewport: Viewport = { themeColor: "#211c66" };
 
 export default function RootLayout({
   children,

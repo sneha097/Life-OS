@@ -706,11 +706,11 @@
     "language": "hinglish",
     "needs": "rules",
     "expected": {
-      "intent": "future_plan",
+      "intent": "add_due",
       "movement": null,
-      "amountPaise": null,
-      "person": null,
-      "date": null,
+      "amountPaise": 50000,
+      "person": "Rahul",
+      "date": "2026-12-17",
       "asks": null
     }
   },
@@ -719,11 +719,11 @@
     "language": "en",
     "needs": "rules",
     "expected": {
-      "intent": "future_plan",
+      "intent": "add_due",
       "movement": null,
-      "amountPaise": null,
-      "person": null,
-      "date": null,
+      "amountPaise": 1200000,
+      "person": "Rent",
+      "date": "2026-12-17",
       "asks": null
     }
   },
@@ -933,6 +933,227 @@
       "person": "Karan",
       "date": "2026-12-16",
       "asks": null
+    }
+  },
+  {
+    "message": "Electricity bill 1850 due on 25 Dec",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": 185000,
+      "person": "Electricity bill",
+      "date": "2026-12-25",
+      "asks": null
+    }
+  },
+  {
+    "message": "Rent 12000 due on 1st",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": 1200000,
+      "person": "Rent",
+      "date": "2027-01-01",
+      "asks": null
+    }
+  },
+  {
+    "message": "I have to pay credit card bill ₹8,400 by 22 Dec",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": 840000,
+      "person": "Credit card bill",
+      "date": "2026-12-22",
+      "asks": null
+    }
+  },
+  {
+    "message": "netflix subscription 649 due tomorrow",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": 64900,
+      "person": "Netflix subscription",
+      "date": "2026-12-17",
+      "asks": null
+    }
+  },
+  {
+    "message": "bijli ka bill 1850 25 tarikh tak bharna hai",
+    "language": "hinglish",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": 185000,
+      "person": "Bijli ka bill",
+      "date": "2026-12-25",
+      "asks": null
+    }
+  },
+  {
+    "message": "Remind me to call Mom tomorrow at 5pm",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": null,
+      "person": "Call Mom",
+      "date": "2026-12-17",
+      "asks": null
+    }
+  },
+  {
+    "message": "remind me to call 3 clients on Monday",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": null,
+      "person": "Call 3 clients",
+      "date": "2026-12-21",
+      "asks": null
+    }
+  },
+  {
+    "message": "need to submit form by Friday",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": null,
+      "person": "Submit form",
+      "date": "2026-12-18",
+      "asks": null
+    }
+  },
+  {
+    "message": "mujhe kal subah 8 baje dawai lene ki yaad dilana",
+    "language": "hinglish",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": null,
+      "person": "Dawai lene",
+      "date": "2026-12-17",
+      "asks": null
+    }
+  },
+  {
+    "message": "remind me to call Mom tomorrow at 5",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": null,
+      "person": "Call Mom",
+      "date": "2026-12-17",
+      "asks": "time"
+    }
+  },
+  {
+    "message": "wifi bill due 20 Dec",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": null,
+      "person": "Wifi bill",
+      "date": "2026-12-20",
+      "asks": "amount"
+    }
+  },
+  {
+    "message": "EMI 15000 due next Friday",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": 1500000,
+      "person": "EMI",
+      "date": null,
+      "asks": "due_date"
+    }
+  },
+  {
+    "message": "Insurance premium 9000 due on 10 Dec",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": 900000,
+      "person": "Insurance premium",
+      "date": null,
+      "asks": "due_date"
+    }
+  },
+  {
+    "message": "what's due this week?",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "whats_due",
+      "movement": null,
+      "amountPaise": null,
+      "person": null,
+      "date": null,
+      "asks": null
+    }
+  },
+  {
+    "message": "What am I forgetting?",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "whats_due",
+      "movement": null,
+      "amountPaise": null,
+      "person": null,
+      "date": null,
+      "asks": null
+    }
+  },
+  {
+    "message": "Paid the electricity bill",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "log_transaction",
+      "movement": "expense",
+      "amountPaise": null,
+      "person": null,
+      "date": "2026-12-16",
+      "asks": "amount"
+    }
+  },
+  {
+    "message": "bijli ka bill bhar diya",
+    "language": "hinglish",
+    "needs": "rules",
+    "expected": {
+      "intent": "log_transaction",
+      "movement": "expense",
+      "amountPaise": null,
+      "person": null,
+      "date": "2026-12-16",
+      "asks": "amount"
     }
   }
 ]

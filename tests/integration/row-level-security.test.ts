@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { asUser } from "@/server/db/as-user";
@@ -6,10 +6,12 @@ import {
   entities,
   extractions,
   inputs,
+  obligations,
+  reminders,
   transactions,
 } from "@/server/db/schema";
 import type { ServiceContext } from "@/server/services/context";
-import { getFeed } from "@/server/services/feed";
+import { getHome } from "@/server/services/feed";
 import {
   answerQuestion,
   submitMessage,
@@ -28,8 +30,9 @@ beforeAll(async () => {
   testDb = await createTestDb();
   alice = await testDb.createUser();
   bob = await testDb.createUser();
+  await submitMessage(alice, "Rent 12000 due on 1st", null);
   await submitMessage(alice, "Lent Rahul 2000", null);
-  aliceInputId = (await getFeed(alice))[0].inputId;
+  aliceInputId = (await getHome(alice)).items.at(-1)!.inputId;
   [{ id: alicePersonId }] = await testDb.db.select().from(entities);
 });
 afterAll(() => testDb.close());
@@ -39,10 +42,12 @@ it.each([
   ["extractions", extractions],
   ["entities", entities],
   ["transactions", transactions],
+  ["obligations", obligations],
+  ["reminders", reminders],
 ])("Bob can't see Alice's %s", async (_, table) => {
   const count = (user: ServiceContext) =>
     asUser(user.db, user.userId, (tx) => tx.$count(table));
-  expect(await count(alice)).toBe(1);
+  expect(await count(alice)).toBeGreaterThan(0);
   expect(await count(bob)).toBe(0);
 });
 
@@ -56,7 +61,7 @@ it("Bob can't open Alice's ledger by its id", async () => {
 it("Bob can't undo or answer Alice's messages", async () => {
   await undoInput(bob, aliceInputId);
   await answerQuestion(bob, aliceInputId, "500");
-  expect((await getFeed(alice))[0].reply.type).toBe("saved");
+  expect((await getHome(alice)).items.at(-1)!.reply.type).toBe("saved");
 });
 
 it("Bob can't write rows in Alice's name", async () => {
@@ -73,7 +78,7 @@ it("Bob can't write rows in Alice's name", async () => {
 
 it("Bob can't link his own records to Alice's", async () => {
   await submitMessage(bob, "Spent 10 on tea", null);
-  const bobInputId = (await getFeed(bob))[0].inputId;
+  const bobInputId = (await getHome(bob)).items[0].inputId;
   await expect(
     asUser(bob.db, bob.userId, (tx) =>
       tx.insert(transactions).values({
@@ -98,4 +103,21 @@ it("nobody can edit an original message", async () => {
         .where(eq(inputs.id, aliceInputId)),
     ),
   ).rejects.toMatchObject({ cause: { code: "42501" } });
+});
+
+it("Bob can't open or add files in Alice's folder", async () => {
+  const addFile = (user: ServiceContext, folder: string) =>
+    asUser(user.db, user.userId, (tx) =>
+      tx.execute(
+        sql`insert into storage.objects values ('bills', ${`${folder}/bill`})`,
+      ),
+    );
+  await addFile(alice, alice.userId);
+  await expect(addFile(bob, alice.userId)).rejects.toMatchObject({
+    cause: { code: "42501" },
+  });
+  const seenByBob = await asUser(bob.db, bob.userId, (tx) =>
+    tx.execute(sql`select * from storage.objects`),
+  );
+  expect((seenByBob as { rows: unknown[] }).rows).toEqual([]);
 });

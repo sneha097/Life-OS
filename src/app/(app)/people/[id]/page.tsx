@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
+import { Slip } from "@/components/slip";
 import { LedgerCard } from "@/features/people/ledger-card";
 import { asUser } from "@/server/db/as-user";
 import { getServiceContext } from "@/server/services/context";
@@ -22,8 +23,10 @@ export default async function PersonPage({
   if (!ledger) notFound();
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8">
-      <LedgerCard ledger={ledger} headingLevel="h1" />
+    <main className="mx-auto w-full max-w-2xl px-4 py-8">
+      <Slip>
+        <LedgerCard ledger={ledger} headingLevel="h1" />
+      </Slip>
     </main>
   );
 }

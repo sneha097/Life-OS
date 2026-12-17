@@ -11,20 +11,33 @@ export function SavedCard({
   inputId: string;
   transaction: SavedTransaction;
 }) {
-  const { kind, direction, amountPaise, personName, purpose, occurredOn } =
-    transaction;
-  const details = [personName, purpose, formatDate(occurredOn)].filter(Boolean);
+  const { kind, direction, amountPaise, paidBillTitle } = transaction;
 
   return (
-    <div className="flex w-fit max-w-full items-center gap-5 rounded-lg border border-rule bg-sheet py-2 pr-3 pl-4">
-      <div>
-        <p>
-          {movementLabel(kind, direction)}{" "}
-          <span className="amount text-lg">{formatPaise(amountPaise)}</span>
+    <div className="flex items-center justify-between gap-4">
+      <div className="min-w-0">
+        <p className="text-lg">
+          {paidBillTitle ? "Paid" : movementLabel(kind, direction)}{" "}
+          <span className="amount">{formatPaise(amountPaise)}</span>
         </p>
-        <p className="text-sm text-muted">{details.join(" · ")}</p>
+        <p className="break-words text-muted">{describe(transaction)}</p>
+        {paidBillTitle && (
+          <p className="font-semibold text-leaf">{paidBillTitle} is settled</p>
+        )}
       </div>
       <UndoButton inputId={inputId} />
     </div>
   );
+}
+
+/** "with Rahul, for dinner, 15 Dec 2026" */
+function describe(transaction: SavedTransaction): string {
+  const { personName, purpose, occurredOn, paidBillTitle } = transaction;
+  return [
+    personName && `with ${personName}`,
+    purpose && !paidBillTitle && `for ${purpose}`,
+    formatDate(occurredOn),
+  ]
+    .filter(Boolean)
+    .join(", ");
 }

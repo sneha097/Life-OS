@@ -1,6 +1,7 @@
 import { findDatePhrase } from "@/core/dates";
 import { findAmounts } from "@/core/money";
 import { type Direction, type Movement, MOVEMENTS } from "@/core/movements";
+import { extractDue } from "./due-rules";
 import { EMPTY_EXTRACTION, type Extraction } from "./schema";
 
 /**
@@ -13,6 +14,9 @@ export function extractWithRules(message: string): Extraction | null {
   const question = matchQuestion(text);
   if (question) return question;
   if (text.endsWith("?") || NEGATION.test(text)) return null;
+
+  const due = extractDue(text);
+  if (due) return due;
   if (FUTURE.test(text)) return { ...EMPTY_EXTRACTION, intent: "future_plan" };
 
   // Remove the date first, so "12/12" is never read as an amount.
@@ -143,10 +147,17 @@ const TRANSACTION_RULES: TransactionRule[] = [
       `paid § for ${PURPOSE}`,
       `paid for ${PURPOSE} §`,
       `paid (?:the |my )?(?<purpose>(?:[^§ ]+ ){0,2}${BILL})(?: of)? §`,
+      `paid § (?:towards|toward) ${PURPOSE}`,
+      `(?:the |my )?(?<purpose>(?:[^§ ]+ ){0,2}${BILL}) (?:ka |ki |ke )?§ (?:bhar ?diy?[ae]|bhar[ae]|de ?diy?[ae]|diy?[ae]|paid)`,
       `bought ${PURPOSE} for §`,
       `${PURPOSE} (?:pe|par|mein|me|ke liye) § (?:kharch|kharcha|spend)(?: kiy?[ae]| hu[ea]| ho gay?[ae])?`,
     ],
-    withoutAmount: [`paid ${NAME} for ${PURPOSE}`],
+    withoutAmount: [
+      // "Paid the electricity bill": the saved bill knows the amount.
+      `(?:paid|cleared) (?:off )?(?:the |my )?(?<purpose>(?:[^§ ]+ ){0,2}${BILL})`,
+      `(?:the |my )?(?<purpose>(?:[^§ ]+ ){0,2}${BILL}) (?:bhar ?diy?[ae]|de ?diy?[ae]|paid)`,
+      `paid ${NAME} for ${PURPOSE}`,
+    ],
   },
   {
     // "Gave Rahul 500": a loan, a repayment or an expense? Ask.
@@ -189,6 +200,15 @@ const WHO_OWES_QUESTIONS = [
   `kis ?(?:se|ko) (?:kitn[aei] )?(?:paise )?(?:lene|dene)(?: hai| hain)?`,
 ].map(wholeSentence);
 
+const DUE_QUESTIONS = [
+  `(?:what|which|what all)(?: (?:bills|payments))?(?: is|['’]?s| are)? (?:due|pending|unpaid|left to pay|coming up)(?: (?:today|tomorrow|this week|this month|next|soon))?`,
+  `(?:show|show me|list)?(?: ?my)? ?(?:upcoming|pending|unpaid|due) (?:bills|payments|dues)`,
+  `(?:show|show me|list) (?:my )?(?:bills|dues|reminders)`,
+  `what am i forgetting`,
+  `what do i (?:need|have) to pay(?: (?:this week|this month))?`,
+  `(?:kaun ?se|kya|kitne) (?:bills? )?(?:due|baaki|baki|pending)(?: hai| hain)?`,
+].map(wholeSentence);
+
 const COMPILED_RULES = TRANSACTION_RULES.map((rule) => ({
   ...rule,
   withAmount: rule.patterns.map(wholeSentence),
@@ -216,7 +236,7 @@ function matchTransaction(
   hasAmount: boolean,
 ): Pick<
   Extraction,
-  "movement" | "direction" | "personName" | "purpose"
+  "movement" | "direction" | "personName" | "purpose" | "timeText" | "dueKind"
 > | null {
   for (const rule of COMPILED_RULES) {
     const patterns = hasAmount ? rule.withAmount : rule.withoutAmount;
@@ -234,6 +254,8 @@ function matchTransaction(
           : rule.direction,
         personName: person,
         purpose: match.groups?.purpose?.trim() ?? null,
+        timeText: null,
+        dueKind: null,
       };
     }
   }
@@ -243,6 +265,9 @@ function matchTransaction(
 function matchQuestion(text: string): Extraction | null {
   const question = tidy(text.replace(/\?+$/, ""));
 
+  if (DUE_QUESTIONS.some((pattern) => pattern.test(question))) {
+    return { ...EMPTY_EXTRACTION, intent: "whats_due" };
+  }
   if (WHO_OWES_QUESTIONS.some((pattern) => pattern.test(question))) {
     return { ...EMPTY_EXTRACTION, intent: "who_owes" };
   }

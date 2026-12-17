@@ -6,6 +6,8 @@ export const INTENTS = [
   "log_transaction",
   "person_history",
   "who_owes",
+  "add_due",
+  "whats_due",
   "future_plan",
   "multiple_amounts",
   "unsupported",
@@ -38,10 +40,18 @@ export const extractionSchema = z.object({
     .string()
     .nullable()
     .describe("The date words exactly as written, such as 'kal'"),
+  timeText: z
+    .string()
+    .nullable()
+    .describe("The clock time exactly as written, such as '5pm'"),
   purpose: z
     .string()
     .nullable()
-    .describe("What the money was for, in a few words"),
+    .describe("What the money, bill or reminder is for, in a few words"),
+  dueKind: z
+    .enum(["bill", "task"])
+    .nullable()
+    .describe("Only for add_due. bill: money to pay. task: anything else."),
 });
 
 export type Extraction = z.infer<typeof extractionSchema>;
@@ -56,6 +66,16 @@ export const draftSchema = extractionSchema.extend({
     ])
     .nullable(),
   occurredOn: z.iso.date().nullable(),
+  // Added in Phase 2. Drafts saved before then don't have these.
+  billChoice: z
+    .discriminatedUnion("type", [
+      z.object({ type: z.literal("existing"), billId: z.uuid() }),
+      z.object({ type: z.literal("none") }),
+    ])
+    .nullish(),
+  dueOn: z.iso.date().nullish(),
+  dueTime: z.string().nullish(),
+  amountUnknown: z.boolean().nullish(),
 });
 
 export type Draft = z.infer<typeof draftSchema>;
@@ -67,5 +87,7 @@ export const EMPTY_EXTRACTION: Extraction = {
   amountText: null,
   personName: null,
   dateText: null,
+  timeText: null,
   purpose: null,
+  dueKind: null,
 };

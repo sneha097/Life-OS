@@ -1,9 +1,16 @@
 import "server-only";
 import { and, desc, eq, inArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
+import type { BillDetails } from "@/core/bills/read-bill-text";
 import { dateInTimeZone } from "@/core/dates";
-import { type AiExtractor, extract } from "@/core/extraction/extract";
-import type { Draft } from "@/core/extraction/schema";
+import {
+  type AiExtractor,
+  extract,
+  readWithRules,
+} from "@/core/extraction/extract";
+import { type Draft, EMPTY_EXTRACTION } from "@/core/extraction/schema";
+import { formatPaise } from "@/core/money";
 import { MOVEMENTS } from "@/core/movements";
 import type { Question } from "@/core/resolution/question";
 import {
@@ -12,9 +19,17 @@ import {
   type ResolvedTransaction,
   resolveTransaction,
 } from "@/core/resolution/resolve";
+import { type ResolvedDue, resolveDue } from "@/core/resolution/resolve-due";
 import { asUser, type Transaction } from "@/server/db/as-user";
-import { extractions, inputs, transactions } from "@/server/db/schema";
+import {
+  entities,
+  extractions,
+  inputs,
+  obligations,
+  transactions,
+} from "@/server/db/schema";
 import type { ServiceContext } from "./context";
+import { dueColumns, listOpenBills, saveDue, settleBill } from "./dues";
 import { listPeople, savePerson } from "./people";
 
 interface Input {
@@ -34,27 +49,26 @@ export async function submitMessage(
   askAi: AiExtractor | null,
 ): Promise<void> {
   const { db, userId, now } = context;
+  const input: Input = { id: crypto.randomUUID(), receivedAt: now };
+  const saveInput = (tx: Transaction) =>
+    tx.insert(inputs).values({ ...input, userId, rawText: text });
 
-  // Saved first and on its own, so a later failure never loses the message.
-  const [input] = await asUser(db, userId, (tx) =>
-    tx
-      .insert(inputs)
-      .values({ userId, rawText: text, receivedAt: now })
-      .returning({ id: inputs.id, receivedAt: inputs.receivedAt }),
-  );
-
-  // Outside any transaction: an AI call must not hold a connection open.
-  const draft = await extract(text, askAi);
-
-  await asUser(db, userId, async (tx) => {
-    const outcome = await interpret(tx, context, input, draft);
-    await tx.insert(extractions).values({
-      userId,
-      inputId: input.id,
-      status: outcome.question ? "needs_input" : "auto",
-      ...outcome,
+  const byRules = readWithRules(text);
+  if (byRules || !askAi) {
+    // Nothing slow to wait for, so one transaction does everything.
+    const draft = byRules ?? (await extract(text, null));
+    await asUser(db, userId, async (tx) => {
+      await saveInput(tx);
+      await recordNew(tx, context, input, draft);
     });
-  });
+    return;
+  }
+
+  // The AI can be slow or fail. Save the message first so it's never lost, and
+  // don't hold a database connection open while waiting.
+  await asUser(db, userId, saveInput);
+  const draft = await extract(text, askAi);
+  await asUser(db, userId, (tx) => recordNew(tx, context, input, draft));
 }
 
 /** Returns false if the answer doesn't fit the question. */
@@ -64,33 +78,14 @@ export async function answerQuestion(
   answer: string,
 ): Promise<boolean> {
   return asUser(context.db, context.userId, async (tx) => {
-    // The lock stops a double click from recording the transaction twice.
-    const [pending] = await tx
-      .select({
-        id: extractions.id,
-        draft: extractions.draft,
-        question: extractions.question,
-      })
-      .from(extractions)
-      .where(
-        and(
-          eq(extractions.inputId, inputId),
-          eq(extractions.status, "needs_input"),
-        ),
-      )
-      .for("update");
+    const pending = await lockPending(tx, inputId);
     if (!pending?.question) return true; // already answered
-
-    const [input] = await tx
-      .select({ id: inputs.id, receivedAt: inputs.receivedAt })
-      .from(inputs)
-      .where(eq(inputs.id, inputId));
 
     const today = dateInTimeZone(context.now, context.timeZone);
     const draft = applyAnswer(pending.draft, pending.question, answer, today);
     if (!draft) return false;
 
-    const outcome = await interpret(tx, context, input, draft);
+    const outcome = await interpret(tx, context, pending.input, draft);
     await tx
       .update(extractions)
       .set({
@@ -102,7 +97,73 @@ export async function answerQuestion(
   });
 }
 
-/** Removes the records made from a message. The message itself stays. */
+/** Saves an uploaded bill with what we read, for the user to check. */
+export async function addBillFile(
+  context: ServiceContext,
+  file: { inputId: string; name: string; path: string },
+  details: BillDetails,
+): Promise<void> {
+  const { db, userId, now } = context;
+  await asUser(db, userId, async (tx) => {
+    await tx.insert(inputs).values({
+      id: file.inputId,
+      userId,
+      kind: "file",
+      rawText: file.name,
+      filePath: file.path,
+      receivedAt: now,
+    });
+    await tx.insert(extractions).values({
+      userId,
+      inputId: file.inputId,
+      status: "needs_input",
+      draft: {
+        ...EMPTY_EXTRACTION,
+        intent: "add_due",
+        dueKind: "bill",
+        source: "ai",
+        personChoice: null,
+        occurredOn: null,
+        purpose: details.title,
+        amountText:
+          details.amountPaise === null
+            ? null
+            : formatPaise(details.amountPaise),
+        dueOn: details.dueOn,
+      },
+      question: {
+        field: "bill_details",
+        prompt: "Check this before I save it.",
+        options: [],
+        input: null,
+      },
+    });
+  });
+}
+
+/** Saves an uploaded bill once the user has checked the details. */
+export async function confirmBill(
+  context: ServiceContext,
+  inputId: string,
+  bill: Pick<ResolvedDue, "title" | "amountPaise" | "dueOn">,
+): Promise<void> {
+  await asUser(context.db, context.userId, async (tx) => {
+    const pending = await lockPending(tx, inputId);
+    if (pending?.question?.field !== "bill_details") return;
+
+    await saveDue(tx, context, inputId, {
+      ...bill,
+      kind: "bill",
+      dueTime: null,
+    });
+    await tx
+      .update(extractions)
+      .set({ status: "confirmed", question: null })
+      .where(eq(extractions.id, pending.id));
+  });
+}
+
+/** Removes everything recorded from a message. The message itself stays. */
 export async function undoInput(
   context: ServiceContext,
   inputId: string,
@@ -118,29 +179,104 @@ export async function undoInput(
         ),
       )
       .returning({ inputId: extractions.inputId });
-    if (undone) {
+    if (!undone) return;
+
+    const removed = await tx
+      .delete(transactions)
+      .where(eq(transactions.sourceInputId, inputId))
+      .returning({ billId: transactions.obligationId });
+
+    // If this message paid a bill, the bill is due again.
+    const billIds = removed.flatMap(({ billId }) => billId ?? []);
+    if (billIds.length > 0) {
       await tx
-        .delete(transactions)
-        .where(eq(transactions.sourceInputId, inputId));
+        .update(obligations)
+        .set({ status: "pending", doneAt: null })
+        .where(inArray(obligations.id, billIds));
     }
+
+    // If this message added a bill, keep any payment the user typed for it.
+    const own = tx
+      .select({ id: obligations.id })
+      .from(obligations)
+      .where(eq(obligations.sourceInputId, inputId));
+    await tx
+      .update(transactions)
+      .set({ obligationId: null })
+      .where(inArray(transactions.obligationId, own));
+    await tx.delete(obligations).where(eq(obligations.sourceInputId, inputId));
   });
 }
 
+/** Recent messages with what each one created, in a single query. */
 export async function listRecentInputs(tx: Transaction, limit: number) {
+  const paidBill = alias(obligations, "paid_bill");
   const rows = await tx
     .select({
       id: inputs.id,
+      kind: inputs.kind,
       rawText: inputs.rawText,
       receivedAt: inputs.receivedAt,
       status: extractions.status,
       draft: extractions.draft,
       question: extractions.question,
+      transaction: {
+        id: transactions.id,
+        kind: transactions.kind,
+        direction: transactions.direction,
+        amountPaise: transactions.amountPaise,
+        occurredOn: transactions.occurredOn,
+        purpose: transactions.purpose,
+      },
+      personName: entities.displayName,
+      paidBillTitle: paidBill.title,
+      due: dueColumns,
     })
     .from(inputs)
     .leftJoin(extractions, eq(extractions.inputId, inputs.id))
+    .leftJoin(transactions, eq(transactions.sourceInputId, inputs.id))
+    .leftJoin(entities, eq(entities.id, transactions.counterpartyId))
+    .leftJoin(paidBill, eq(paidBill.id, transactions.obligationId))
+    .leftJoin(obligations, eq(obligations.sourceInputId, inputs.id))
     .orderBy(desc(inputs.receivedAt), desc(inputs.createdAt))
     .limit(limit);
   return rows.reverse(); // oldest first, like a chat
+}
+
+/** The lock stops a double click from recording something twice. */
+async function lockPending(tx: Transaction, inputId: string) {
+  const [pending] = await tx
+    .select({
+      id: extractions.id,
+      draft: extractions.draft,
+      question: extractions.question,
+      input: { id: inputs.id, receivedAt: inputs.receivedAt },
+    })
+    .from(extractions)
+    .innerJoin(inputs, eq(inputs.id, extractions.inputId))
+    .where(
+      and(
+        eq(extractions.inputId, inputId),
+        eq(extractions.status, "needs_input"),
+      ),
+    )
+    .for("update", { of: extractions });
+  return pending;
+}
+
+async function recordNew(
+  tx: Transaction,
+  context: ServiceContext,
+  input: Input,
+  draft: Draft,
+): Promise<void> {
+  const outcome = await interpret(tx, context, input, draft);
+  await tx.insert(extractions).values({
+    userId: context.userId,
+    inputId: input.id,
+    status: outcome.question ? "needs_input" : "auto",
+    ...outcome,
+  });
 }
 
 async function interpret(
@@ -149,39 +285,56 @@ async function interpret(
   input: Input,
   draft: Draft,
 ): Promise<Outcome> {
-  if (draft.intent === "log_transaction") {
-    const resolution = resolveTransaction(draft, {
-      people: await listPeople(tx),
-      receivedAt: input.receivedAt,
-      timeZone: context.timeZone,
-    });
-    if (resolution.status === "ask") {
-      return { draft, question: resolution.question };
-    }
-    await saveTransaction(tx, context.userId, input.id, resolution.transaction);
-    return { draft, question: null };
-  }
+  const { receivedAt } = input;
+  const { timeZone } = context;
 
-  if (draft.intent === "person_history") {
-    const person = resolveKnownPerson(draft, await listPeople(tx));
-    if (person.status === "ask") return { draft, question: person.question };
-    if (person.status === "found") {
+  switch (draft.intent) {
+    case "log_transaction": {
+      const [people, openBills] = await Promise.all([
+        draft.personName ? listPeople(tx) : [],
+        draft.movement === "expense" ? listOpenBills(tx) : [],
+      ]);
+      const result = resolveTransaction(draft, {
+        people,
+        openBills,
+        receivedAt,
+        timeZone,
+      });
+      if (result.status === "ask") return { draft, question: result.question };
+      await saveTransaction(tx, context, input.id, result.transaction);
+      return { draft, question: null };
+    }
+
+    case "add_due": {
+      const result = resolveDue(draft, { receivedAt, timeZone });
+      if (result.status === "ask") return { draft, question: result.question };
+      await saveDue(tx, context, input.id, result.due);
+      return { draft, question: null };
+    }
+
+    case "person_history": {
+      const person = resolveKnownPerson(draft, await listPeople(tx));
+      if (person.status === "ask") return { draft, question: person.question };
+      if (person.status === "unknown") return { draft, question: null };
       // Remember who was meant, so the answer can always be recalculated.
       const personChoice = { type: "existing", entityId: person.id } as const;
       return { draft: { ...draft, personChoice }, question: null };
     }
-  }
 
-  return { draft, question: null };
+    default:
+      return { draft, question: null };
+  }
 }
 
 async function saveTransaction(
   tx: Transaction,
-  userId: string,
+  context: ServiceContext,
   sourceInputId: string,
   transaction: ResolvedTransaction,
 ): Promise<void> {
+  const { userId, now } = context;
   const { kind, direction } = MOVEMENTS[transaction.movement];
+
   await tx.insert(transactions).values({
     userId,
     sourceInputId,
@@ -193,5 +346,9 @@ async function saveTransaction(
     amountPaise: transaction.amountPaise,
     occurredOn: transaction.occurredOn,
     purpose: transaction.purpose,
+    obligationId: transaction.paysBillId,
   });
+  if (transaction.paysBillId) {
+    await settleBill(tx, transaction.paysBillId, now);
+  }
 }

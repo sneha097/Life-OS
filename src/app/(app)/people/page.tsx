@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { Slip } from "@/components/slip";
 import { BalanceList } from "@/features/people/balance-list";
 import { asUser } from "@/server/db/as-user";
 import { getServiceContext } from "@/server/services/context";
@@ -12,16 +13,18 @@ export default async function PeoplePage() {
   const balances = await asUser(db, userId, listBalances);
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8">
-      <h1 className="mb-5 text-2xl font-semibold">People</h1>
-      {balances.length > 0 ? (
-        <BalanceList balances={balances} />
-      ) : (
-        <p className="text-muted">
-          No one here yet. Write “Lent Rahul 2000” in the inbox and his ledger
-          will appear.
-        </p>
-      )}
+    <main className="mx-auto w-full max-w-2xl px-4 py-8">
+      <h1 className="mb-4 font-sign text-4xl">People</h1>
+      <Slip>
+        {balances.length > 0 ? (
+          <BalanceList balances={balances} />
+        ) : (
+          <p>
+            No one here yet. Write “Lent Rahul 2000” in the inbox and his khata
+            will open.
+          </p>
+        )}
+      </Slip>
     </main>
   );
 }

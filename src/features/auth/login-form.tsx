@@ -30,8 +30,8 @@ export function LoginForm({ initialState }: { initialState: AuthState }) {
       />
 
       <div aria-live="polite">
-        {state.error && <p className="text-cloth">{state.error}</p>}
-        {state.notice && <p className="text-owed">{state.notice}</p>}
+        {state.error && <p className="text-rani">{state.error}</p>}
+        {state.notice && <p className="text-leaf">{state.notice}</p>}
       </div>
 
       <div className="flex flex-wrap gap-3">

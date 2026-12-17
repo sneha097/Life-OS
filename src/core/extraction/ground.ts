@@ -8,18 +8,23 @@ export function groundInMessage(
   extraction: Extraction,
   message: string,
 ): Extraction {
-  const haystack = normalise(message);
-  const keepIfQuoted = (value: string | null) =>
-    value && normalise(value) && containsWhole(haystack, normalise(value))
-      ? value.trim()
-      : null;
+  const keepIfQuoted = (value: string | null) => quotedFrom(message, value);
 
   return {
     ...extraction,
     amountText: keepIfQuoted(extraction.amountText),
     personName: keepIfQuoted(extraction.personName),
     dateText: keepIfQuoted(extraction.dateText),
+    timeText: keepIfQuoted(extraction.timeText),
   };
+}
+
+/** Returns the value only if it really appears in the source text. */
+export function quotedFrom(source: string, value: string | null) {
+  if (!value || !normalise(value)) return null;
+  return containsWhole(normalise(source), normalise(value))
+    ? value.trim()
+    : null;
 }
 
 function normalise(value: string): string {

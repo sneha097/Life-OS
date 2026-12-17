@@ -6,7 +6,7 @@ export function BalanceText({ balancePaise }: { balancePaise: number }) {
 
   const theyOwe = balancePaise > 0;
   return (
-    <span className={theyOwe ? "text-owed" : "text-cloth"}>
+    <span className={theyOwe ? "text-leaf" : "text-rani"}>
       {theyOwe ? "owes you " : "you owe "}
       <span className="amount">{formatPaise(Math.abs(balancePaise))}</span>
     </span>

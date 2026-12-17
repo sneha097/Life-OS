@@ -4,9 +4,11 @@ import {
   formatDate,
   type IsoDate,
   resolveDatePhrase,
+  resolveDuePhrase,
 } from "@/core/dates";
 import type { Draft } from "@/core/extraction/schema";
-import { findAmounts, parseAmount } from "@/core/money";
+import { findMatchingBills, type OpenBill } from "@/core/bills/match-bill";
+import { findAmounts, formatPaise, parseAmount } from "@/core/money";
 import {
   type Direction,
   type Movement,
@@ -14,6 +16,7 @@ import {
   MOVEMENTS,
   needsPerson,
 } from "@/core/movements";
+import { resolveTimePhrase } from "@/core/times";
 import { matchPerson, type Person, toDisplayName } from "./match-person";
 import type { Question } from "./question";
 
@@ -21,6 +24,8 @@ export interface ResolveContext {
   people: Person[];
   receivedAt: Date;
   timeZone: string;
+  /** Unpaid bills that a payment might settle. */
+  openBills: OpenBill[];
 }
 
 /** Who a record is about: someone we know, or someone to add. */
@@ -34,6 +39,8 @@ export interface ResolvedTransaction {
   person: PersonRef | null;
   occurredOn: IsoDate;
   purpose: string | null;
+  /** The bill this payment settles. */
+  paysBillId: string | null;
 }
 
 export type Asked = { status: "ask"; question: Question };
@@ -48,7 +55,13 @@ export function resolveTransaction(
   draft: Draft,
   context: ResolveContext,
 ): TransactionResolution {
-  const amountPaise = draft.amountText ? parseAmount(draft.amountText) : null;
+  const bill = resolveBill(draft, context.openBills);
+  if (bill && "status" in bill) return bill;
+
+  // "Paid the electricity bill" doesn't say how much, but the bill does.
+  const amountPaise = draft.amountText
+    ? parseAmount(draft.amountText)
+    : (bill?.amountPaise ?? null);
   if (amountPaise === null) return ask(amountQuestion(draft));
   if (!draft.movement) return ask(movementQuestion(draft));
 
@@ -65,7 +78,8 @@ export function resolveTransaction(
       amountPaise,
       person,
       occurredOn: date,
-      purpose: draft.purpose,
+      purpose: bill?.title ?? draft.purpose,
+      paysBillId: bill?.id ?? null,
     },
   };
 }
@@ -98,6 +112,7 @@ export function applyAnswer(
 
   switch (question.field) {
     case "amount": {
+      if (isOption) return { ...draft, amountUnknown: true };
       const amounts = findAmounts(value);
       return amounts.length === 1
         ? { ...draft, amountText: amounts[0].text }
@@ -120,16 +135,59 @@ export function applyAnswer(
         ? { ...draft, personName: value }
         : null;
     }
+    case "bill": {
+      if (!isOption) return null;
+      return value === NOT_A_BILL
+        ? { ...draft, billChoice: { type: "none" } }
+        : { ...draft, billChoice: { type: "existing", billId: value } };
+    }
     case "date": {
       const date = resolveDatePhrase(value, today);
       return date.status === "resolved"
         ? { ...draft, occurredOn: date.date }
         : null;
     }
+    case "title":
+      return value && value.length <= 60 ? { ...draft, purpose: value } : null;
+    case "due_date": {
+      const date = resolveDuePhrase(value, today);
+      return date.status === "resolved" ? { ...draft, dueOn: date.date } : null;
+    }
+    case "time": {
+      const time = resolveTimePhrase(value);
+      return time.status === "resolved"
+        ? { ...draft, dueTime: time.time }
+        : null;
+    }
+    case "bill_details":
+      return null; // answered with a form, not a single value
   }
 }
 
 const NEW_PERSON = "new";
+const NOT_A_BILL = "none";
+
+/** Finds the bill a payment settles, asking whenever that isn't certain. */
+function resolveBill(draft: Draft, openBills: OpenBill[]) {
+  if (draft.movement !== "expense" || !draft.purpose) return null;
+  const { billChoice } = draft;
+  if (billChoice?.type === "none") return null;
+  if (billChoice?.type === "existing") {
+    return openBills.find((bill) => bill.id === billChoice.billId) ?? null;
+  }
+
+  const matches = findMatchingBills(draft.purpose, openBills);
+  if (matches.length === 0) return null;
+
+  const paid = draft.amountText ? parseAmount(draft.amountText) : null;
+  const sameAmount = matches.filter((bill) => bill.amountPaise === paid);
+  if (paid !== null && sameAmount.length === 1) return sameAmount[0];
+
+  if (matches.length > 1) return ask(whichBillQuestion(matches));
+  const [bill] = matches;
+  if (paid === null || bill.amountPaise === null) return bill;
+  return ask(differentAmountQuestion(bill, bill.amountPaise, paid));
+}
 
 function resolvePerson(
   draft: Draft,
@@ -215,6 +273,43 @@ const MOVEMENT_OPTIONS: Record<
     { value: "income", label: "Income or a gift" },
   ],
 };
+
+function whichBillQuestion(bills: OpenBill[]): Question {
+  return {
+    field: "bill",
+    prompt: "Which bill did you pay?",
+    options: [
+      ...bills.map((bill) => ({
+        value: bill.id,
+        label: [
+          bill.title,
+          bill.amountPaise === null ? null : formatPaise(bill.amountPaise),
+          `due ${formatDate(bill.dueOn)}`,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      })),
+      { value: NOT_A_BILL, label: "None of these" },
+    ],
+    input: null,
+  };
+}
+
+function differentAmountQuestion(
+  bill: OpenBill,
+  billed: number,
+  paid: number,
+): Question {
+  return {
+    field: "bill",
+    prompt: `Your ${bill.title} is ${formatPaise(billed)}. Does ${formatPaise(paid)} settle it?`,
+    options: [
+      { value: bill.id, label: "Yes, it's paid" },
+      { value: NOT_A_BILL, label: "No, this is separate" },
+    ],
+    input: null,
+  };
+}
 
 function movementQuestion(draft: Draft): Question {
   return {

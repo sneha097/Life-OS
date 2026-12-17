@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { Slip } from "@/components/slip";
 import { LoginForm } from "@/features/auth/login-form";
 
 export const metadata: Metadata = { title: "Log in" };
@@ -12,27 +13,48 @@ export default async function LoginPage({
   const { error } = await searchParams;
 
   return (
-    <main className="grid min-h-dvh md:grid-cols-[2fr_3fr]">
-      <section className="flex flex-col justify-end bg-cloth px-6 py-10 text-white md:px-10">
-        <h1 className="text-4xl font-semibold md:text-5xl">LIFE OS</h1>
-        <p className="mt-3 max-w-sm text-lg">
-          Tell it anything. It keeps track of what you owe and who owes you, and
-          it never guesses a number.
+    <main className="min-h-dvh pb-12">
+      <div className="bg-ink px-6 py-8 text-center sm:py-12">
+        <h1 className="font-sign text-6xl leading-none text-haldi sm:text-8xl">
+          LIFE OS
+        </h1>
+        <p className="mt-3 text-lg text-white">
+          Likho, bhool jao. Write it down and forget about it.
         </p>
-      </section>
+      </div>
+      <div aria-hidden className="awning" />
 
-      <section className="flex items-center px-6 py-10 md:px-16">
-        <div className="w-full max-w-sm">
-          <LoginForm
-            initialState={{
-              email: "",
-              error: error
-                ? "That link has expired or was opened in a different browser. Try logging in."
-                : undefined,
-            }}
-          />
-        </div>
-      </section>
+      <div className="mx-auto mt-10 grid max-w-4xl items-start gap-10 px-5 md:grid-cols-2 md:gap-14">
+        <section aria-label="What it does" className="space-y-5">
+          <Slip words="Rahul ko kal 500 diye the dinner ke liye">
+            <p className="text-lg">
+              Expense <span className="amount">₹500</span>
+            </p>
+            <p className="text-muted">with Rahul, for dinner, yesterday</p>
+          </Slip>
+          <Slip words="paid the bijli bill">
+            <p className="text-lg">
+              Paid <span className="amount">₹1,850</span>
+            </p>
+            <p className="text-muted">
+              Your saved electricity bill is now settled
+            </p>
+          </Slip>
+        </section>
+
+        <section aria-label="Log in or sign up" className="slip">
+          <div className="p-6">
+            <LoginForm
+              initialState={{
+                email: "",
+                error: error
+                  ? "That link has expired or was opened in a different browser. Try logging in."
+                  : undefined,
+              }}
+            />
+          </div>
+        </section>
+      </div>
     </main>
   );
 }

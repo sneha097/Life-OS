@@ -12,13 +12,25 @@ const SUPABASE_STUB = `
   create role anon;
   create role authenticated;
   create schema auth;
-  create table auth.users (id uuid primary key);
+  create table auth.users (id uuid primary key, email text);
   create function auth.uid() returns uuid language sql stable as $$
     select nullif(
       current_setting('request.jwt.claims', true)::jsonb ->> 'sub', ''
     )::uuid
   $$;
   grant usage on schema auth, public to anon, authenticated;
+
+  create schema storage;
+  create table storage.buckets (
+    id text primary key, name text, public boolean,
+    file_size_limit bigint, allowed_mime_types text[]
+  );
+  create table storage.objects (bucket_id text, name text);
+  alter table storage.objects enable row level security;
+  create function storage.foldername(name text) returns text[]
+    language sql immutable as $$ select string_to_array(name, '/') $$;
+  grant usage on schema storage to authenticated;
+  grant all on storage.objects to authenticated;
 `;
 
 /** Real Postgres running in memory, with our real migrations applied. */
@@ -33,7 +45,10 @@ export async function createTestDb() {
     close: () => client.close(),
     async createUser(now = "2026-12-16T12:00:00Z"): Promise<ServiceContext> {
       const userId = crypto.randomUUID();
-      await client.query("insert into auth.users (id) values ($1)", [userId]);
+      await client.query("insert into auth.users values ($1, $2)", [
+        userId,
+        `${userId}@example.com`,
+      ]);
       return {
         db: db as unknown as Database,
         userId,
