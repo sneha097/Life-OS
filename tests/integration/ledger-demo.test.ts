@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { asUser } from "@/server/db/as-user";
 import type { ServiceContext } from "@/server/services/context";
-import { getHome } from "@/server/services/feed";
+import { getFeed } from "@/server/services/feed";
 import {
   answerQuestion,
   submitMessage,
@@ -28,7 +28,7 @@ async function send(text: string) {
   clock += 1000;
   const now = new Date(user.now.getTime() + clock);
   await submitMessage({ ...user, now }, text, null);
-  return (await getHome(user)).items.at(-1)!;
+  return (await getFeed(user)).at(-1)!;
 }
 const balances = () => asUser(user.db, user.userId, (tx) => listBalances(tx));
 
@@ -80,11 +80,11 @@ describe("asking instead of guessing", () => {
 
     expect(await answerQuestion(user, first.inputId, "a lot")).toBe(false);
     expect(await answerQuestion(user, first.inputId, "750")).toBe(true);
-    const second = (await getHome(user)).items.at(-1)!;
+    const second = (await getFeed(user)).at(-1)!;
     expect(second.reply).toMatchObject({ question: { field: "movement" } });
 
     await answerQuestion(user, first.inputId, "lend");
-    expect((await getHome(user)).items.at(-1)!.reply).toMatchObject({
+    expect((await getFeed(user)).at(-1)!.reply).toMatchObject({
       type: "saved",
       transaction: { amountPaise: 75_000, occurredOn: "2026-12-15" },
     });
@@ -133,18 +133,18 @@ it("undo removes the money but keeps the message", async () => {
   await undoInput(user, inputId);
 
   expect(await balances()).toEqual([]);
-  expect((await getHome(user)).items.at(-1)).toMatchObject({
+  expect((await getFeed(user)).at(-1)).toMatchObject({
     text: "Lent Rahul 2000",
     reply: { type: "undone" },
   });
 });
 
 it.each([
-  "Rahul will return 1000 on Friday",
-  "Paid 200 for tea and 300 for auto",
-  "Rahul hasn't returned 1000",
-  "What's my history with Nobody?",
-])("records nothing for %j", async (text) => {
-  expect((await send(text)).reply.type).toBe("message");
+  ["Rahul will return 1000 on Friday", "remembered"],
+  ["Rahul hasn't returned 1000", "remembered"],
+  ["Paid 200 for tea and 300 for auto", "message"],
+  ["What's my history with Nobody?", "message"],
+])("records no money for %j", async (text, reply) => {
+  expect((await send(text)).reply.type).toBe(reply);
   expect(await balances()).toEqual([]);
 });

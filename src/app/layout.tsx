@@ -5,10 +5,10 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "LIFE OS", template: "%s · LIFE OS" },
   description:
-    "Tell it anything. It keeps track of what you owe, what is due and what you will need to find again.",
+    "Everything you text yourself, kept where you can find it again.",
 };
 
-export const viewport: Viewport = { themeColor: "#211c66" };
+export const viewport: Viewport = { themeColor: "#f7b9c6" };
 
 export default function RootLayout({
   children,

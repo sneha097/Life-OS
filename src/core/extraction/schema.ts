@@ -8,6 +8,8 @@ export const INTENTS = [
   "who_owes",
   "add_due",
   "whats_due",
+  "remember",
+  "recall",
   "future_plan",
   "multiple_amounts",
   "unsupported",
@@ -76,6 +78,8 @@ export const draftSchema = extractionSchema.extend({
   dueOn: z.iso.date().nullish(),
   dueTime: z.string().nullish(),
   amountUnknown: z.boolean().nullish(),
+  // Added in Phase 3: the messages that answer a "recall" question.
+  recalledIds: z.array(z.uuid()).nullish(),
 });
 
 export type Draft = z.infer<typeof draftSchema>;

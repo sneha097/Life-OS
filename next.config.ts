@@ -1,6 +1,16 @@
 import type { NextConfig } from "next";
 
+/** Other sites can't show LIFE OS in a frame or learn which page you were on. */
+const SECURITY_HEADERS = [
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "same-origin" },
+];
+
 const nextConfig: NextConfig = {
+  headers: async () => [{ source: "/(.*)", headers: SECURITY_HEADERS }],
+  // Without this, development prints every private message in the terminal.
+  logging: { serverFunctions: false },
   experimental: {
     // Room for a 4 MB bill. Vercel's own limit is 4.5 MB.
     serverActions: { bodySizeLimit: "4.4mb" },

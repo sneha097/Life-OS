@@ -31,22 +31,22 @@ describe("extract", () => {
 
   it("drops a name that isn't in the message", async () => {
     const askAi = aiSays({ amountText: "500", personName: "Rohit" });
-    const draft = await extract("500 wala hisaab ho gaya", askAi);
+    const draft = await extract("500 ka udhaar wala hisaab ho gaya", askAi);
     expect(draft).toMatchObject({ amountText: "500", personName: null });
   });
 
   it("restores a date the AI overlooked", async () => {
     const askAi = aiSays({ amountText: "500", movement: "expense" });
-    const draft = await extract("chai wala yesterday 500", askAi);
+    const draft = await extract("chai wala scene yesterday, 500 gone", askAi);
     expect(draft.dateText).toBe("yesterday");
   });
 
-  it("records nothing when the AI fails", async () => {
+  it("keeps the message as a note when the AI fails", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const draft = await extract("chai wala scene 500", async () => {
+    const draft = await extract("chai wala scene, 500 gone", async () => {
       throw new Error("model is down");
     });
-    expect(draft.intent).toBe("unsupported");
+    expect(draft.intent).toBe("remember");
     expect(logged).toHaveBeenCalledOnce();
     logged.mockRestore();
   });

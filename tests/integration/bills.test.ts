@@ -5,8 +5,8 @@ import { reminders, transactions } from "@/server/db/schema";
 import { deliverReminder, type Email } from "@/server/reminders/deliver";
 import { queueReminders, type ReminderMessage } from "@/server/reminders/queue";
 import type { ServiceContext } from "@/server/services/context";
-import { markDone, reopen } from "@/server/services/dues";
-import { getHome } from "@/server/services/feed";
+import { listDues, markDone, reopen } from "@/server/services/dues";
+import { getFeed } from "@/server/services/feed";
 import {
   addBillFile,
   answerQuestion,
@@ -32,9 +32,9 @@ async function send(text: string) {
   clock += 1000;
   const now = new Date(user.now.getTime() + clock);
   await submitMessage({ ...user, now }, text, null);
-  return (await getHome(user)).items.at(-1)!;
+  return (await getFeed(user)).at(-1)!;
 }
-const dues = async () => (await getHome(user)).dues;
+const dues = () => asUser(user.db, user.userId, (tx) => listDues(tx, user.now));
 const payments = () =>
   asUser(user.db, user.userId, (tx) => tx.select().from(transactions));
 
@@ -135,7 +135,7 @@ it("saves an uploaded bill only after the user checks it", async () => {
     { inputId, name: "bill.pdf", path: `${user.userId}/${inputId}` },
     { title: "Electricity bill", amountPaise: 185_050, dueOn: null },
   );
-  expect((await getHome(user)).items.at(-1)!.reply).toEqual({
+  expect((await getFeed(user)).at(-1)!.reply).toEqual({
     type: "bill_details",
     details: { title: "Electricity bill", amountPaise: 185_050, dueOn: null },
   });

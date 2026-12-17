@@ -5,9 +5,11 @@ import { parseAmount } from "@/core/money";
 import { toDisplayName } from "@/core/resolution/match-person";
 import type { Question } from "@/core/resolution/question";
 import { asUser, type Transaction } from "@/server/db/as-user";
+import type { Memory } from "@/core/memory/recall";
 import type { ServiceContext } from "./context";
 import { type Due, listDues } from "./dues";
 import { listRecentInputs } from "./inbox";
+import { getMemories } from "./memories";
 import {
   getPersonLedgers,
   type LedgerEntry,
@@ -30,55 +32,62 @@ export type Reply =
   | { type: "person_history"; ledger: PersonLedger }
   | { type: "who_owes"; balances: PersonBalance[] }
   | { type: "whats_due"; dues: Due[] }
+  | { type: "remembered"; text: string }
+  | { type: "recalled"; memories: Memory[] }
   | { type: "undone" }
   | { type: "message"; text: string };
 
 export interface FeedItem {
   inputId: string;
   text: string;
+  receivedAt: Date;
   isFile: boolean;
   reply: Reply;
 }
 
-export interface Home {
-  items: FeedItem[];
-  dues: Due[];
-}
-
 const FEED_SIZE = 30;
 
-/** The inbox page. Every balance in it is calculated at load time. */
-export async function getHome(context: ServiceContext): Promise<Home> {
+/** Recent messages with their replies, oldest first. */
+export async function getFeed(context: ServiceContext): Promise<FeedItem[]> {
   return asUser(context.db, context.userId, async (tx) => {
     const [rows, dues] = await Promise.all([
       listRecentInputs(tx, FEED_SIZE),
       listDues(tx, context.now),
     ]);
-    const answers = await loadAnswers(tx, rows, dues);
-
-    return {
-      dues: answers.dues,
-      items: rows.map((row) => ({
-        inputId: row.id,
-        text: row.rawText,
-        isFile: row.kind === "file",
-        reply: buildReply(row, answers),
-      })),
-    };
+    return buildFeed(tx, context, rows, dues);
   });
 }
 
-type InputRow = Awaited<ReturnType<typeof listRecentInputs>>[number];
+/** Balances and answers are worked out at load time, so they stay true. */
+export async function buildFeed(
+  tx: Transaction,
+  context: ServiceContext,
+  rows: InputRow[],
+  dues: Due[],
+): Promise<FeedItem[]> {
+  const answers = await loadAnswers(tx, context, rows, dues);
+  return rows.map((row) => ({
+    inputId: row.id,
+    text: row.rawText,
+    receivedAt: row.receivedAt,
+    isFile: row.kind === "file",
+    reply: buildReply(row, answers),
+  }));
+}
+
+export type InputRow = Awaited<ReturnType<typeof listRecentInputs>>[number];
 
 interface Answers {
   ledgers: Map<string, PersonLedger>;
   balances: PersonBalance[];
   dues: Due[];
+  memories: Map<string, Memory>;
 }
 
 /** Loads live answers once each, however many times they were asked for. */
 async function loadAnswers(
   tx: Transaction,
+  context: ServiceContext,
   rows: InputRow[],
   dues: Due[],
 ): Promise<Answers> {
@@ -90,11 +99,14 @@ async function loadAnswers(
   );
   const asksWhoOwes = rows.some(({ draft }) => draft?.intent === "who_owes");
 
-  const [ledgers, balances] = await Promise.all([
+  const recalledIds = rows.flatMap(({ draft }) => draft?.recalledIds ?? []);
+
+  const [ledgers, balances, memories] = await Promise.all([
     getPersonLedgers(tx, [...new Set(personIds)]),
     asksWhoOwes ? listBalances(tx) : [],
+    getMemories(tx, context, [...new Set(recalledIds)]),
   ]);
-  return { ledgers, balances, dues };
+  return { ledgers, balances, dues, memories };
 }
 
 function buildReply(row: InputRow, answers: Answers): Reply {
@@ -151,6 +163,18 @@ function buildReply(row: InputRow, answers: Answers): Reply {
         ? { type: "person_history", ledger }
         : message(
             `I don't have any records with ${toDisplayName(draft.personName ?? "that person")}.`,
+          );
+    }
+    case "remember":
+      return { type: "remembered", text: draft.purpose ?? row.rawText };
+    case "recall": {
+      const memories = (draft.recalledIds ?? []).flatMap(
+        (id) => answers.memories.get(id) ?? [],
+      );
+      return memories.length > 0
+        ? { type: "recalled", memories }
+        : message(
+            "I don't have anything about that yet. Tell me once, and I'll know next time.",
           );
     }
     case "future_plan":

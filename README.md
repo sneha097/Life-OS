@@ -1,51 +1,61 @@
 # LIFE OS
 
-Tell it anything. It keeps track of what you owe, what is due and what you will need to find again, and it never guesses a number.
-
-Write the way you text, in English or Hinglish:
+Stop texting yourself. Write anything in one box, in English or Hinglish, and it goes to the right place in your almirah. Ask for it when you need it.
 
 ```
-Lent Rahul 2000                          ->  Rahul owes you ₹2,000
-Electricity bill 1850 due on 25 Dec      ->  a page on your bills calendar, and two reminders
-Paid the electricity bill                ->  finds that bill, uses its amount and settles it
-Remind me to call Mom tomorrow at 5pm    ->  an email at exactly 5 pm
-What am I forgetting?                    ->  everything that's due
+Parked at B2 pillar 14                   ->  shelf      "Where did I park?" finds the newest one
+PNR 4521890765, Mathura train on 20 Dec  ->  shelf      "PNR for 20 Dec" finds it by travel date
+wifi password is mango-42                ->  locker     encrypted before it leaves the device
+Dear diary, today was good               ->  diary      only you can read it
+Rent 12000 due on 1st                    ->  bills      with email reminders
+Lent Rahul 2000                          ->  money      an exact balance for each person
 ```
 
-You can also add a photo or PDF of a bill. It reads the amount and due date, and you check them before anything is saved.
+The front page runs the real reading rules in the browser, so anyone can try it without an account.
 
-## How a message becomes a record
+## How a message is handled
 
-1. **Save** the message exactly as written. It can never be edited.
-2. **Extract** with rules first. The AI model is called only when the rules aren't sure.
-3. **Check** that every amount, name and date the AI quotes is really in the message.
-4. **Resolve** amounts, dates and people with plain, tested code.
-5. **Record or ask.** If anything is missing or ambiguous, ask one question.
+1. **Check, in the browser.** Secrets and diary entries are stopped here and encrypted. Card numbers, OTPs and payment PINs are refused.
+2. **Save** everything else exactly as written. It can be deleted but never edited.
+3. **Read** it with tested rules. Only unclear messages about money go to the AI model.
+4. **Check the AI.** Every amount, name and date it quotes must really be in the message.
+5. **Put it away, or ask.** If something is missing, ask one question. If it isn't about money, remember it.
 
-## Why the AI never does arithmetic
+## Locker and diary
 
-The AI only copies words out of a message. Code turns "2k" into paise, and SQL calculates every balance from the transactions, so a balance can't be invented or drift out of date.
+```
+passphrase --PBKDF2, 600,000 rounds--> wrapping key --unlocks--> data key --AES-GCM--> entries
+```
 
-## Reminders
+- The server stores only scrambled text and a locked copy of the data key.
+- Each entry is tied to its own id, so entries can't be swapped or edited unnoticed.
+- The key stays in memory, and the locker closes after five quiet minutes or a refresh.
+- A forgotten passphrase can't be recovered.
 
-QStash's free plan holds a message for 7 days at most, but bills are often due later. So reminders wait in Postgres, and a daily job hands over the ones that are close. QStash then delivers each one at its exact time. Paid bills are skipped at delivery, so paying one never has to cancel anything.
+**Limits.** This has not had a security audit. The encryption code is delivered by the server, so someone who took over the server could change it. Use a dedicated password manager for bank logins.
+
+## Money and reminders
+
+The AI only copies words out of a message. Code turns "2k" into paise, and SQL works out every balance, so a balance can't be invented.
+
+Reminders wait in Postgres, because QStash's free plan holds a message for 7 days at most. A daily job hands over the ones that are close, and QStash delivers each at its exact time. Paid bills are skipped at delivery.
 
 ## Structure
 
-| Folder           | What lives there                                                |
-| ---------------- | --------------------------------------------------------------- |
-| `src/core`       | Pure logic: money, dates, extraction, resolution. No I/O.       |
-| `src/server`     | Database, login, AI model and services. Never sent to browsers. |
-| `src/features`   | Screens and server actions, grouped by feature.                 |
-| `src/app`        | Routes only.                                                    |
-| `tests`, `evals` | Unit and database tests, and the golden message set.            |
+| Folder           | What lives there                                               |
+| ---------------- | -------------------------------------------------------------- |
+| `src/core`       | Pure logic, no I/O. Runs in the browser, the server and tests. |
+| `src/server`     | Database, login, AI and services. Never sent to the browser.   |
+| `src/features`   | Screens and server actions, grouped by feature.                |
+| `src/app`        | Routes only.                                                   |
+| `tests`, `evals` | Unit, database and security tests, and the golden message set. |
 
 ## Commands
 
 | Command                | What it does                                    |
 | ---------------------- | ----------------------------------------------- |
 | `npm run dev`          | Start the app at http://localhost:3000          |
-| `npm test`             | Unit, database and row-level security tests     |
+| `npm test`             | All tests. Needs no accounts or Docker.         |
 | `npm run eval`         | Golden set with rules only                      |
 | `npm run eval -- --ai` | Golden set with the AI model (needs an API key) |
 | `npm run check`        | Everything CI runs, except the build            |

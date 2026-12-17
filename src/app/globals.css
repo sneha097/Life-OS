@@ -1,28 +1,30 @@
 @import "tailwindcss";
-@import "@fontsource-variable/anek-latin";
-@import "@fontsource/yatra-one/400.css";
+@import "@fontsource-variable/anek-latin/standard.css";
 @import "@fontsource/kalam/400.css";
 
 /*
- * A kirana shop: turmeric walls, an indigo signboard, a striped awning, paper
- * slips and a tear-off wall calendar.
- *   sign  Yatra One, lettering based on hand-painted Mumbai railway signs
- *   hand  Kalam, for words the user wrote
- *   sans  Anek Latin, for everything LIFE OS says
+ * A steel almirah in a pink room.
+ *   hand     Kalam, for words the user wrote
+ *   sans     Anek Latin, for everything LIFE OS says
+ *   display  the same family, stretched wide and heavy
  */
 @theme {
   --font-sans: "Anek Latin Variable", system-ui, sans-serif;
-  --font-sign: "Yatra One", "Anek Latin Variable", sans-serif;
   --font-hand: "Kalam", "Anek Latin Variable", cursive;
 
-  --color-haldi: #ffcb45;
-  --color-haldi-light: #ffedb3;
+  --color-wall: #f7b9c6;
+  --color-wall-light: #fde4e9;
+  --color-skirting: #cf5475;
+  --color-steel: #127a70;
+  --color-steel-light: #23968a;
+  --color-steel-dark: #0b5049;
+  --color-inside: #07332f;
+  --color-brass: #f4b73b;
   --color-paper: #ffffff;
-  --color-ink: #211c66;
-  --color-muted: #5c587f;
-  --color-rule: #d9d5ea;
-  --color-rani: #cc1257;
-  --color-rani-dark: #a30c44;
+  --color-ink: #0c2f2b;
+  --color-muted: #4d6663;
+  --color-rule: #cfdcda;
+  --color-berry: #a8123f;
   --color-leaf: #07704a;
 
   --animate-print: print 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -54,7 +56,7 @@
   }
 
   body {
-    background: var(--color-haldi);
+    background: var(--color-wall);
     color: var(--color-ink);
     font-size: 1.0625rem;
     line-height: 1.45;
@@ -75,6 +77,15 @@
   }
 }
 
+@utility display {
+  font-family: var(--font-sans);
+  font-weight: 800;
+  font-stretch: 125%;
+  letter-spacing: -0.015em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
 @utility amount {
   font-variant-numeric: tabular-nums;
   font-weight: 650;
@@ -92,9 +103,11 @@
       calc(var(--tooth) * 2) var(--tooth) repeat-x;
 }
 
-/* The shop's striped awning. */
-@utility awning {
-  height: 26px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='26'%3E%3Cpath d='M0 0h28v12a14 14 0 0 1-28 0z' fill='%23cc1257'/%3E%3Cpath d='M28 0h28v12a14 14 0 0 1-28 0z' fill='%23ffedb3'/%3E%3C/svg%3E")
-    repeat-x center top;
+/* Pressed steel: light from above, shade below. */
+@utility steel-panel {
+  background: linear-gradient(
+    var(--color-steel-light),
+    var(--color-steel) 12% 88%,
+    var(--color-steel-dark)
+  );
 }

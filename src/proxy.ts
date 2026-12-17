@@ -5,6 +5,7 @@ import { supabaseConfig } from "@/server/auth/config";
 
 /** The /api routes check a signature or a secret instead of a login. */
 const PUBLIC_PATHS = [
+  "/",
   "/login",
   "/auth/callback",
   "/api/reminders",
@@ -42,8 +43,8 @@ export async function proxy(request: NextRequest) {
   if (!data?.claims && !PUBLIC_PATHS.includes(path)) {
     return redirectKeepingCookies("/login", request, response);
   }
-  if (data?.claims && path === "/login") {
-    return redirectKeepingCookies("/inbox", request, response);
+  if (data?.claims && (path === "/login" || path === "/")) {
+    return redirectKeepingCookies("/home", request, response);
   }
   return response;
 }

@@ -1,8 +1,8 @@
 import type { ComponentProps } from "react";
 
 const STYLES = {
-  primary: "bg-rani px-4 text-white hover:bg-rani-dark",
-  secondary: "bg-haldi-light px-4 text-ink hover:bg-haldi",
+  primary: "bg-steel-dark px-4 text-white hover:bg-inside",
+  secondary: "bg-wall-light px-4 text-ink hover:bg-wall",
   quiet: "px-1 text-muted underline-offset-4 hover:text-ink hover:underline",
 };
 

@@ -23,9 +23,9 @@ export default async function BillsPage() {
     .reduce((total, due) => total + (due.amountPaise ?? 0), 0);
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-8">
+    <main className="mx-auto w-full max-w-4xl px-4 py-6">
       <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-6">
-        <h1 className="font-sign text-4xl">Bills and reminders</h1>
+        <h1 className="display text-4xl">Bills and reminders</h1>
         {thisWeek > 0 && (
           <p className="text-lg">
             <span className="amount">{formatPaise(thisWeek)}</span> to pay by
@@ -51,7 +51,7 @@ export default async function BillsPage() {
 
       {finished.length > 0 && (
         <section className="mt-10 max-w-xl">
-          <h2 className="mb-2 font-sign text-2xl">
+          <h2 className="mb-2 display text-2xl">
             Finished in the last 30 days
           </h2>
           <Slip>

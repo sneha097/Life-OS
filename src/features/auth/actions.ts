@@ -46,7 +46,7 @@ async function logIn(credentials: Credentials): Promise<AuthState> {
   if (error) {
     return { email: credentials.email, error: describeError(error) };
   }
-  redirect("/inbox");
+  redirect("/home");
 }
 
 async function signUp(credentials: Credentials): Promise<AuthState> {
@@ -60,7 +60,7 @@ async function signUp(credentials: Credentials): Promise<AuthState> {
   if (error) {
     return { email: credentials.email, error: describeError(error) };
   }
-  if (data.session) redirect("/inbox"); // email confirmation is turned off
+  if (data.session) redirect("/home"); // email confirmation is turned off
   return {
     email: credentials.email,
     notice: `Check ${credentials.email} for a link to confirm your account.`,

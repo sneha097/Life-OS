@@ -39,15 +39,15 @@ export function CalendarLeaf({ due, today }: { due: Due; today: IsoDate }) {
   return (
     <article className="slip relative flex flex-col text-center">
       <header
-        className={`flex items-baseline justify-between px-4 py-2 font-semibold text-white ${isLate ? "bg-rani" : "bg-ink"}`}
+        className={`flex items-baseline justify-between px-4 py-2 font-semibold text-white ${isLate ? "bg-berry" : "bg-ink"}`}
       >
         <span>{month}</span>
         <span>{weekday}</span>
       </header>
 
-      <p className="pt-3 font-sign text-7xl leading-none">{day}</p>
+      <p className="pt-3 display text-7xl leading-none">{day}</p>
       <p
-        className={`mt-1 font-semibold ${isLate ? "text-rani" : "text-muted"}`}
+        className={`mt-1 font-semibold ${isLate ? "text-berry" : "text-muted"}`}
       >
         {describeWhen(due.dueOn, today)}
         {due.dueTime && ` at ${formatTime(due.dueTime)}`}
@@ -94,7 +94,7 @@ function Stamp({ children }: { children: string }) {
   return (
     <span
       aria-hidden
-      className="absolute top-16 left-1/2 -ml-20 w-40 animate-stamp rounded-lg border-4 border-leaf bg-paper/85 py-1 text-center font-sign text-4xl text-leaf"
+      className="absolute top-16 left-1/2 -ml-20 w-40 animate-stamp rounded-lg border-4 border-leaf bg-paper/85 py-1 text-center display text-4xl text-leaf"
     >
       {children}
     </span>

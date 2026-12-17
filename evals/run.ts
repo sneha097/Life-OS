@@ -60,10 +60,11 @@ async function main() {
     const actual = await read(message, askAi);
 
     if (needs === "ai" && !useAi) {
-      // Staying silent is the right result here: the rules aren't sure.
-      const isRight = actual.intent === "unsupported";
-      score("left for the AI", isRight);
-      if (!isRight) failures.push(describe(message, "stay silent", actual));
+      // The rules aren't sure, so they must not record any money.
+      const isRight =
+        actual.intent === "remember" || actual.intent === "recall";
+      score("no money guessed", isRight);
+      if (!isRight) failures.push(describe(message, "record no money", actual));
       continue;
     }
 
@@ -94,7 +95,7 @@ async function main() {
     const { right, total } = scores.get(name) ?? { right: 0, total: 1 };
     return right / total;
   };
-  const silence = useAi ? 1 : rate("left for the AI");
+  const silence = useAi ? 1 : rate("no money guessed");
   const passed =
     rate("amountPaise") >= MIN_AMOUNT_ACCURACY &&
     rate("asks") >= MIN_QUESTION_RECALL &&

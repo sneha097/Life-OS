@@ -7,7 +7,8 @@ import { dateInTimeZone } from "@/core/dates";
 import {
   type AiExtractor,
   extract,
-  readWithRules,
+  needsAi,
+  readWithoutAi,
 } from "@/core/extraction/extract";
 import { type Draft, EMPTY_EXTRACTION } from "@/core/extraction/schema";
 import { formatPaise } from "@/core/money";
@@ -30,6 +31,7 @@ import {
 } from "@/server/db/schema";
 import type { ServiceContext } from "./context";
 import { dueColumns, listOpenBills, saveDue, settleBill } from "./dues";
+import { findMemories } from "./memories";
 import { listPeople, savePerson } from "./people";
 
 interface Input {
@@ -53,10 +55,9 @@ export async function submitMessage(
   const saveInput = (tx: Transaction) =>
     tx.insert(inputs).values({ ...input, userId, rawText: text });
 
-  const byRules = readWithRules(text);
-  if (byRules || !askAi) {
+  if (!askAi || !needsAi(text)) {
     // Nothing slow to wait for, so one transaction does everything.
-    const draft = byRules ?? (await extract(text, null));
+    const draft = readWithoutAi(text);
     await asUser(db, userId, async (tx) => {
       await saveInput(tx);
       await recordNew(tx, context, input, draft);
@@ -168,44 +169,64 @@ export async function undoInput(
   context: ServiceContext,
   inputId: string,
 ): Promise<void> {
-  await asUser(context.db, context.userId, async (tx) => {
-    const [undone] = await tx
-      .update(extractions)
-      .set({ status: "undone", question: null })
-      .where(
-        and(
-          eq(extractions.inputId, inputId),
-          inArray(extractions.status, ["auto", "confirmed", "needs_input"]),
-        ),
-      )
-      .returning({ inputId: extractions.inputId });
-    if (!undone) return;
+  await asUser(context.db, context.userId, (tx) => undoIn(tx, inputId));
+}
 
-    const removed = await tx
-      .delete(transactions)
-      .where(eq(transactions.sourceInputId, inputId))
-      .returning({ billId: transactions.obligationId });
-
-    // If this message paid a bill, the bill is due again.
-    const billIds = removed.flatMap(({ billId }) => billId ?? []);
-    if (billIds.length > 0) {
-      await tx
-        .update(obligations)
-        .set({ status: "pending", doneAt: null })
-        .where(inArray(obligations.id, billIds));
-    }
-
-    // If this message added a bill, keep any payment the user typed for it.
-    const own = tx
-      .select({ id: obligations.id })
-      .from(obligations)
-      .where(eq(obligations.sourceInputId, inputId));
-    await tx
-      .update(transactions)
-      .set({ obligationId: null })
-      .where(inArray(transactions.obligationId, own));
-    await tx.delete(obligations).where(eq(obligations.sourceInputId, inputId));
+/**
+ * Deletes a message and everything made from it, for good. Returns the path of
+ * its uploaded file, so the caller can delete that too.
+ */
+export async function forgetInput(
+  context: ServiceContext,
+  inputId: string,
+): Promise<string | null> {
+  return asUser(context.db, context.userId, async (tx) => {
+    await undoIn(tx, inputId);
+    const [gone] = await tx
+      .delete(inputs)
+      .where(eq(inputs.id, inputId))
+      .returning({ filePath: inputs.filePath });
+    return gone?.filePath ?? null;
   });
+}
+
+async function undoIn(tx: Transaction, inputId: string): Promise<void> {
+  const [undone] = await tx
+    .update(extractions)
+    .set({ status: "undone", question: null })
+    .where(
+      and(
+        eq(extractions.inputId, inputId),
+        inArray(extractions.status, ["auto", "confirmed", "needs_input"]),
+      ),
+    )
+    .returning({ inputId: extractions.inputId });
+  if (!undone) return;
+
+  const removed = await tx
+    .delete(transactions)
+    .where(eq(transactions.sourceInputId, inputId))
+    .returning({ billId: transactions.obligationId });
+
+  // If this message paid a bill, the bill is due again.
+  const billIds = removed.flatMap(({ billId }) => billId ?? []);
+  if (billIds.length > 0) {
+    await tx
+      .update(obligations)
+      .set({ status: "pending", doneAt: null })
+      .where(inArray(obligations.id, billIds));
+  }
+
+  // If this message added a bill, keep any payment the user typed for it.
+  const own = tx
+    .select({ id: obligations.id })
+    .from(obligations)
+    .where(eq(obligations.sourceInputId, inputId));
+  await tx
+    .update(transactions)
+    .set({ obligationId: null })
+    .where(inArray(transactions.obligationId, own));
+  await tx.delete(obligations).where(eq(obligations.sourceInputId, inputId));
 }
 
 /** Recent messages with what each one created, in a single query. */
@@ -319,6 +340,13 @@ async function interpret(
       // Remember who was meant, so the answer can always be recalculated.
       const personChoice = { type: "existing", entityId: person.id } as const;
       return { draft: { ...draft, personChoice }, question: null };
+    }
+
+    case "recall": {
+      const today = dateInTimeZone(receivedAt, timeZone);
+      const found = await findMemories(tx, context, draft.purpose ?? "", today);
+      const recalledIds = found.map((memory) => memory.id);
+      return { draft: { ...draft, recalledIds }, question: null };
     }
 
     default:

@@ -77,6 +77,6 @@ export function previewMessage(message: string, now: Date): Preview | null {
 }
 
 const asks = (prompt: string): Preview => ({
-  headline: "I'll ask you:",
+  headline: "I'll ask",
   details: [prompt],
 });

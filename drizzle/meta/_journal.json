@@ -29,6 +29,20 @@
       "when": 1797497923869,
       "tag": "0003_bills_access",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797501064738,
+      "tag": "0004_locker",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797501067937,
+      "tag": "0005_locker_access",
+      "breakpoints": true
     }
   ]
 }

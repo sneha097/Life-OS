@@ -1,6 +1,7 @@
 import "server-only";
-import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
 
+import type { IsoDate } from "@/core/dates";
 import type { Direction, TransactionKind } from "@/core/movements";
 import type { Transaction } from "@/server/db/as-user";
 import { entities, inputs, transactions } from "@/server/db/schema";
@@ -108,6 +109,46 @@ export async function getPersonLedgers(
       { ...summary, entries: entriesByPerson.get(summary.personId) ?? [] },
     ]),
   );
+}
+
+export interface Spending {
+  totalPaise: number;
+  entries: (LedgerEntry & { personName: string | null })[];
+}
+
+/** Everything spent since a date, newest first. */
+export async function getSpending(
+  tx: Transaction,
+  since: IsoDate,
+): Promise<Spending> {
+  const isRecentExpense = and(
+    eq(transactions.kind, "expense"),
+    gte(transactions.occurredOn, since),
+  );
+  const [[total], entries] = await Promise.all([
+    tx
+      .select({ totalPaise: expensesPaise })
+      .from(transactions)
+      .where(isRecentExpense),
+    tx
+      .select({
+        id: transactions.id,
+        kind: transactions.kind,
+        direction: transactions.direction,
+        amountPaise: transactions.amountPaise,
+        occurredOn: transactions.occurredOn,
+        purpose: transactions.purpose,
+        sourceText: inputs.rawText,
+        personName: entities.displayName,
+      })
+      .from(transactions)
+      .innerJoin(inputs, eq(inputs.id, transactions.sourceInputId))
+      .leftJoin(entities, eq(entities.id, transactions.counterpartyId))
+      .where(isRecentExpense)
+      .orderBy(desc(transactions.occurredOn), desc(transactions.createdAt))
+      .limit(100),
+  ]);
+  return { totalPaise: total.totalPaise, entries };
 }
 
 function sumPaise(value: SQL) {

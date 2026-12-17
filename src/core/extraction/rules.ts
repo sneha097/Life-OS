@@ -17,7 +17,7 @@ export function extractWithRules(message: string): Extraction | null {
 
   const due = extractDue(text);
   if (due) return due;
-  if (FUTURE.test(text)) return { ...EMPTY_EXTRACTION, intent: "future_plan" };
+  if (FUTURE.test(text)) return null;
 
   // Remove the date first, so "12/12" is never read as an amount.
   const date = findDatePhrase(text);

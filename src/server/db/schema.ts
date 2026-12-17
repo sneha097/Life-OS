@@ -5,6 +5,7 @@ import {
   date,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgPolicy,
@@ -51,6 +52,8 @@ export const obligationStatus = pgEnum("obligation_status", [
   "pending",
   "done",
 ]);
+
+export const vaultItemKind = pgEnum("vault_item_kind", ["secret", "diary"]);
 
 const id = () => uuid().primaryKey().defaultRandom();
 const createdAt = () =>
@@ -251,5 +254,42 @@ export const reminders = pgTable(
       .on(t.remindAt)
       .where(sql`${t.handledAt} is null`),
     ownRowsOnly("reminders"),
+  ],
+);
+
+/**
+ * The lock for one user's locker and diary. The data key is encrypted with a
+ * passphrase that never leaves their browser.
+ */
+export const vaults = pgTable(
+  "vaults",
+  {
+    userId: userId().primaryKey(),
+    salt: text().notNull(),
+    iterations: integer().notNull(),
+    wrappedKey: text().notNull(),
+    wrapIv: text().notNull(),
+    createdAt: createdAt(),
+  },
+  () => [ownRowsOnly("vaults")],
+);
+
+/** A locker or diary entry. The server can't read it, and neither can we. */
+export const vaultItems = pgTable(
+  "vault_items",
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => vaults.userId, { onDelete: "cascade" }),
+    kind: vaultItemKind().notNull(),
+    iv: text().notNull(),
+    ciphertext: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("vault_items_user_kind_idx").on(t.userId, t.kind, t.createdAt),
+    check("vault_items_size", sql`length(${t.ciphertext}) <= 60000`),
+    ownRowsOnly("vault_items"),
   ],
 );
