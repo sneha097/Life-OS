@@ -1,4 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 
@@ -9,6 +10,8 @@ import type { ServiceContext } from "@/server/services/context";
 
 /** The parts of a Supabase project that our migrations expect. */
 const SUPABASE_STUB = `
+  create schema extensions;
+  set search_path to public, extensions;
   create role anon;
   create role authenticated;
   create schema auth;
@@ -18,7 +21,7 @@ const SUPABASE_STUB = `
       current_setting('request.jwt.claims', true)::jsonb ->> 'sub', ''
     )::uuid
   $$;
-  grant usage on schema auth, public to anon, authenticated;
+  grant usage on schema auth, public, extensions to anon, authenticated;
 
   create schema storage;
   create table storage.buckets (
@@ -35,7 +38,7 @@ const SUPABASE_STUB = `
 
 /** Real Postgres running in memory, with our real migrations applied. */
 export async function createTestDb() {
-  const client = new PGlite();
+  const client = new PGlite({ extensions: { vector } });
   await client.exec(SUPABASE_STUB);
   const db = drizzle(client, { schema, casing: "snake_case" });
   await migrate(db, { migrationsFolder: "drizzle" });
