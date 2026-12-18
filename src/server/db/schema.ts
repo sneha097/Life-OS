@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   date,
   foreignKey,
@@ -16,6 +17,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  vector,
 } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid, authUsers } from "drizzle-orm/supabase";
 
@@ -42,11 +44,17 @@ export const transactionKind = pgEnum("transaction_kind", [
   "lend",
   "borrow",
   "repay",
+  "owe",
 ]);
 
 export const inputKind = pgEnum("input_kind", ["message", "file"]);
 
-export const obligationKind = pgEnum("obligation_kind", ["bill", "task"]);
+/** A renewal is a document that expires: a passport, a licence, insurance. */
+export const obligationKind = pgEnum("obligation_kind", [
+  "bill",
+  "task",
+  "renewal",
+]);
 
 export const obligationStatus = pgEnum("obligation_status", [
   "pending",
@@ -56,6 +64,9 @@ export const obligationStatus = pgEnum("obligation_status", [
 export const vaultItemKind = pgEnum("vault_item_kind", ["secret", "diary"]);
 
 export const repeatKind = pgEnum("repeat_kind", ["monthly", "yearly"]);
+
+/** The size of each note's vector. Gemini can shorten its own to this. */
+export const VECTOR_SIZE = 768;
 
 const id = () => uuid().primaryKey().defaultRandom();
 const createdAt = () =>
@@ -234,11 +245,13 @@ export const transactions = pgTable(
       "transactions_person_required",
       sql`${t.kind} in ('expense', 'income') or ${t.counterpartyId} is not null`,
     ),
+    // Compared as text: a value added to an enum can't be used as one in the
+    // same migration that adds it.
     check(
       "transactions_kind_direction",
       sql`(${t.kind} in ('expense', 'lend') and ${t.direction} = 'out')
         or (${t.kind} in ('income', 'borrow') and ${t.direction} = 'in')
-        or ${t.kind} = 'repay'`,
+        or ${t.kind}::text in ('repay', 'owe')`,
     ),
     ownRowsOnly("transactions"),
   ],
@@ -322,5 +335,47 @@ export const pushSubscriptions = pgTable(
   (t) => [
     uniqueIndex("push_subscriptions_endpoint_key").on(t.userId, t.endpoint),
     ownRowsOnly("push_subscriptions"),
+  ],
+);
+
+/** One row per user: the choices they made in Account. */
+export const settings = pgTable(
+  "settings",
+  {
+    userId: userId().primaryKey(),
+    /** Sends notes to Google's AI to search them by meaning. Off until chosen. */
+    smartSearch: boolean().notNull().default(false),
+    /** A notification each morning when something is due that day. */
+    morningSummary: boolean().notNull().default(true),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  () => [ownRowsOnly("settings")],
+);
+
+/**
+ * A note's meaning as numbers, so "when is my train?" finds "PNR 4521890765".
+ * Made only while Smart search is on, and deleted when it's turned off.
+ */
+export const noteVectors = pgTable(
+  "note_vectors",
+  {
+    inputId: uuid().primaryKey(),
+    userId: userId(),
+    embedding: vector({ dimensions: VECTOR_SIZE }).notNull(),
+    /** Vectors from different models can't be compared. */
+    model: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "note_vectors_input_fk",
+      columns: [t.userId, t.inputId],
+      foreignColumns: [inputs.userId, inputs.id],
+    }).onDelete("cascade"),
+    index("note_vectors_embedding_idx").using(
+      "hnsw",
+      t.embedding.op("vector_cosine_ops"),
+    ),
+    ownRowsOnly("note_vectors"),
   ],
 );
