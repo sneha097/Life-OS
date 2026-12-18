@@ -38,7 +38,7 @@ export function MessageBox({
           value={text}
           rows={1}
           maxLength={MAX_LENGTH}
-          placeholder="Parked at B2 pillar 14"
+          placeholder="Write anything you want to remember…"
           className="field-sizing-content max-h-52 min-h-12 min-w-0 flex-1 resize-none px-2 py-2 font-hand text-2xl leading-snug outline-none placeholder:text-muted/80"
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {

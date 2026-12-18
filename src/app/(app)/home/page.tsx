@@ -8,6 +8,7 @@ import { Feed } from "@/features/desk/feed";
 import { Room } from "@/features/almirah/room";
 import { Today } from "@/features/almirah/today";
 import { getAlmirah } from "@/server/services/almirah";
+import { requireUser } from "@/server/auth/session";
 import { getServiceContext } from "@/server/services/context";
 
 export const metadata: Metadata = { title: "Almirah" };
@@ -17,15 +18,25 @@ export const maxDuration = 60;
 
 export default async function HomePage() {
   const context = await getServiceContext();
+  const user = await requireUser();
   const view = await getAlmirah(context);
   const today = dateInTimeZone(context.now, context.timeZone);
   const { shelf, dues, balances, spentThisMonthPaise, vaultHeader } = view;
 
   // A first thing to try for each place that's still empty.
   const examples = [
-    shelf.length === 0 && "Parked at B2 pillar 14",
-    dues.length === 0 && "Rent 12000 due on 1st every month",
-    balances.length === 0 && "Lent Rahul 2000",
+    shelf.length === 0 && {
+      label: "where you parked",
+      text: "Parked at B2 pillar 14",
+    },
+    dues.length === 0 && {
+      label: "a monthly bill",
+      text: "Rent 12000 due on 1st every month",
+    },
+    balances.length === 0 && {
+      label: "money you lent",
+      text: "Lent Rahul 2000",
+    },
   ].filter((example) => example !== false);
 
   return (
@@ -33,6 +44,9 @@ export default async function HomePage() {
       <Room
         desk={
           <>
+            <p className="mb-2 text-lg font-semibold text-muted">
+              {greet(context.now, context.timeZone, user.name)}
+            </p>
             <h1 className="mb-4 display text-4xl sm:text-5xl">
               What should I keep for you?
             </h1>
@@ -63,4 +77,19 @@ export default async function HomePage() {
       />
     </main>
   );
+}
+
+/** "Good evening, Sneha." Only the first name, and only if Google gave one. */
+function greet(now: Date, timeZone: string, name: string | null): string {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-IN", {
+      hour: "numeric",
+      hourCycle: "h23",
+      timeZone,
+    }).format(now),
+  );
+  const part =
+    hour < 5 || hour >= 17 ? "evening" : hour < 12 ? "morning" : "afternoon";
+  const first = name?.split(/\s+/)[0];
+  return first ? `Good ${part}, ${first}.` : `Good ${part}.`;
 }

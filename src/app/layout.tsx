@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 
+import { OPENED_KEY, SEEN_CLASS } from "@/features/almirah/opened";
+
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -19,7 +21,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        {/* Before the first paint: the almirah already opened in this visit. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{sessionStorage.getItem("${OPENED_KEY}")&&document.documentElement.classList.add("${SEEN_CLASS}")}catch(e){}`,
+          }}
+        />
+      </head>
       <body className="min-h-full">{children}</body>
     </html>
   );

@@ -7,6 +7,8 @@ import { createSupabaseClient } from "./supabase";
 export interface CurrentUser {
   id: string;
   email: string | null;
+  /** From Google, when the user logged in with it. */
+  name: string | null;
 }
 
 /**
@@ -19,5 +21,11 @@ export const requireUser = cache(async (): Promise<CurrentUser> => {
 
   const claims = data?.claims;
   if (!claims?.sub) redirect("/login");
-  return { id: claims.sub, email: claims.email ?? null };
+  const metadata = (claims.user_metadata ?? {}) as Record<string, unknown>;
+  const name = metadata.full_name ?? metadata.name;
+  return {
+    id: claims.sub,
+    email: claims.email ?? null,
+    name: typeof name === "string" && name.trim() ? name.trim() : null,
+  };
 });

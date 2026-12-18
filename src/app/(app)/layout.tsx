@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { NavLink } from "@/components/nav-link";
+import { BackHome } from "@/features/app/back-home";
 import { RegisterWorker } from "@/features/app/register-worker";
 import { TabBar } from "@/features/app/tab-bar";
 import { VaultProvider } from "@/features/vault/vault-provider";
@@ -22,13 +23,16 @@ export default async function AppLayout({
         </Link>
         <nav aria-label="Main" className="ml-auto flex gap-3 sm:gap-5">
           <span className="hidden sm:contents">
-            <NavLink href="/home">Almirah</NavLink>
+            <NavLink href="/home">Home</NavLink>
           </span>
           <NavLink href="/history">History</NavLink>
           <NavLink href="/account">Account</NavLink>
         </nav>
       </header>
-      <div className="pb-24 sm:pb-0">{children}</div>
+      <div className="pb-24 sm:pb-0">
+        <BackHome />
+        {children}
+      </div>
       <TabBar />
     </VaultProvider>
   );

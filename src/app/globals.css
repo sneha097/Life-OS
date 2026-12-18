@@ -25,6 +25,9 @@
   --color-berry: #a8123f;
   --color-leaf: #07704a;
 
+  --animate-door-left: door-left 1100ms cubic-bezier(0.5, 0, 0.3, 1) 300ms both;
+  --animate-door-right: door-right 1100ms cubic-bezier(0.5, 0, 0.3, 1) 380ms
+    both;
   --animate-print: print 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-stamp: stamp 260ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
 
@@ -34,6 +37,24 @@
     }
     to {
       clip-path: inset(0);
+    }
+  }
+  @keyframes door-left {
+    85% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: rotateY(-112deg);
+    }
+  }
+  @keyframes door-right {
+    85% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: rotateY(112deg);
     }
   }
   @keyframes stamp {
@@ -108,4 +129,9 @@
     var(--color-steel) 12% 88%,
     var(--color-steel-dark)
   );
+}
+
+/* The doors already opened once in this visit. */
+.almirah-seen .opening-doors {
+  display: none;
 }

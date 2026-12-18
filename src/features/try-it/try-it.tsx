@@ -11,12 +11,13 @@ import { flyTo } from "@/features/almirah/fly-to";
 import { MessageBox } from "@/features/desk/message-box";
 import { answerLocally, EMPTY_DEMO } from "./demo";
 
+/** Named by what they show, so nobody mistakes them for real notes. */
 const EXAMPLES = [
-  "Parked at B2 pillar 14",
-  "wifi password is mango-lassi-42",
-  "Rent 12000 due on 1st",
-  "Lent Rahul 2000",
-  "Where did I park?",
+  { label: "save where you parked", text: "Parked at B2 pillar 14" },
+  { label: "lock away a password", text: "wifi password is mango-lassi-42" },
+  { label: "add a monthly bill", text: "Rent 12000 due on 1st" },
+  { label: "note money you lent", text: "Lent Rahul 2000" },
+  { label: "ask where you parked", text: "Where did I park?" },
 ];
 
 /**
@@ -42,7 +43,9 @@ export function TryIt({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const nextExample = EXAMPLES.find((example) => !demo.tried.includes(example));
+  const nextExample = EXAMPLES.find(
+    (example) => !demo.tried.includes(example.text),
+  );
   const today = demo.today ?? "2026-01-01";
 
   return (
@@ -62,9 +65,9 @@ export function TryIt({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   className="cursor-pointer text-left font-hand text-xl underline underline-offset-4"
-                  onClick={() => keep(nextExample)}
+                  onClick={() => keep(nextExample.text)}
                 >
-                  {nextExample}
+                  {nextExample.label}
                 </button>
               </p>
             )}

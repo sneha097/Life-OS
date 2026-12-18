@@ -7,12 +7,20 @@ export default function FrontPage() {
     <main className="mx-auto w-full max-w-4xl px-4 pb-16 xl:max-w-6xl">
       <header className="flex items-center justify-between py-4">
         <span className="display text-2xl">LIFE OS</span>
-        <Link
-          href="/login"
-          className="px-1 py-2 font-semibold underline decoration-2 underline-offset-8"
-        >
-          Log in
-        </Link>
+        <nav aria-label="Account" className="flex items-center gap-2">
+          <Link
+            href="/login"
+            className="inline-flex min-h-11 items-center rounded-md px-4 font-semibold transition-colors hover:bg-ink/10"
+          >
+            Log in
+          </Link>
+          <Link
+            href="/login?mode=signup"
+            className="inline-flex min-h-11 items-center rounded-md bg-steel-dark px-4 font-semibold text-white transition-colors hover:bg-inside"
+          >
+            Get started
+          </Link>
+        </nav>
       </header>
 
       <TryIt>

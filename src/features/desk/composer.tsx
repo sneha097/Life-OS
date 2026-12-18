@@ -38,7 +38,8 @@ export function Composer({
   examples,
 }: {
   vaultHeader: VaultHeader | null;
-  examples: string[];
+  /** Tapping one fills the box with `text`, so they see how to write it. */
+  examples: { label: string; text: string }[];
 }) {
   const router = useRouter();
   const { setSearch } = useVault();
@@ -168,16 +169,16 @@ export function Composer({
 
       {examples.length > 0 && !text && !isPrivate && (
         <p>
-          New here? Try{" "}
+          New here? See how to save{" "}
           {examples.map((example, index) => (
-            <span key={example}>
+            <span key={example.text}>
               {index > 0 && " or "}
               <button
                 type="button"
                 className="cursor-pointer text-left font-hand text-lg underline underline-offset-4"
-                onClick={() => setText(example)}
+                onClick={() => setText(example.text)}
               >
-                {example}
+                {example.label}
               </button>
             </span>
           ))}

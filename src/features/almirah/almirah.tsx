@@ -1,7 +1,8 @@
 import Link from "next/link";
 
 import type { Place } from "@/core/memory/place";
-import { BookIcon, Dial, FoldedClothes } from "./drawings";
+import { Dial, FoldedClothes } from "./drawings";
+import { OpeningDoors, OpeningLink } from "./opening";
 
 export interface AlmirahContents {
   /** The newest notes, in the user's words. */
@@ -23,6 +24,16 @@ const NOTES_SHOWN = 3;
 const NOTES_WHEN_NARROW = 2;
 const TILTS = ["-rotate-2", "rotate-1", "-rotate-1", "rotate-2"];
 
+/** What an empty shelf is for, until the user's own notes arrive. */
+const SHELF_HINTS = [
+  "Where you parked",
+  "Train and flight PNRs",
+  "Birthdays to remember",
+];
+
+/** These two open with a little show before the page changes. */
+const OPENS_WITH_A_SHOW: Place[] = ["locker", "diary"];
+
 /** The home screen: one place for each kind of thing. */
 export function Almirah({ contents, canOpen }: AlmirahProps) {
   const { notes, noteCount, bills, money, hasLocker } = contents;
@@ -34,6 +45,7 @@ export function Almirah({ contents, canOpen }: AlmirahProps) {
         <Door side="right" />
 
         <div className="relative bg-steel-dark pt-3 pb-2">
+          <OpeningDoors />
           <div
             aria-hidden
             className="steel-panel absolute inset-x-[-8px] top-0 h-4"
@@ -49,12 +61,16 @@ export function Almirah({ contents, canOpen }: AlmirahProps) {
                     {note}
                   </p>
                 ))}
-                {notes.length === 0 && (
-                  <p className="max-w-64 self-center font-hand text-xl text-white">
-                    PNRs, sizes, where you parked, what Amit recommended…
-                  </p>
-                )}
-                {notes.length < 3 && (
+                {notes.length === 0 &&
+                  SHELF_HINTS.map((hint, index) => (
+                    <p
+                      key={hint}
+                      className={`w-28 shrink-0 border-2 border-dashed border-white/40 px-3 py-3 font-hand leading-snug text-white ${TILTS[index]} ${index >= NOTES_WHEN_NARROW ? "hidden @xl:block" : ""}`}
+                    >
+                      {hint}
+                    </p>
+                  ))}
+                {notes.length > 0 && notes.length < 3 && (
                   <FoldedClothes
                     className={`ml-auto w-32 shrink-0 @xl:block ${notes.length > 1 ? "hidden" : ""}`}
                   />
@@ -69,12 +85,14 @@ export function Almirah({ contents, canOpen }: AlmirahProps) {
                 canOpen={canOpen}
                 className="p-3 @lg:p-4"
               >
-                <div className="steel-panel flex h-36 items-center justify-center gap-5 rounded-sm outline-2 -outline-offset-8 outline-steel-dark">
-                  <Dial className="w-20" />
-                  <span
-                    aria-hidden
-                    className="h-16 w-3 rounded-full bg-brass"
-                  />
+                <div className="perspective-[700px]">
+                  <div className="steel-panel flex h-36 origin-left items-center justify-center gap-5 rounded-sm outline-2 -outline-offset-8 outline-steel-dark transition-transform delay-500 duration-300 group-data-opening:transform-[rotateY(-38deg)]">
+                    <Dial className="w-20 transition-transform duration-500 ease-out group-data-opening:rotate-[300deg]" />
+                    <span
+                      aria-hidden
+                      className="h-16 w-3 rounded-full bg-brass transition-transform delay-300 duration-200 group-data-opening:rotate-90"
+                    />
+                  </div>
                 </div>
                 <Caption
                   name="Locker"
@@ -91,7 +109,7 @@ export function Almirah({ contents, canOpen }: AlmirahProps) {
                 className="p-3 @lg:p-4"
               >
                 <div className="flex h-36 items-end justify-center">
-                  <BookIcon className="h-36" />
+                  <Diary />
                 </div>
                 <Caption name="Diary" detail="Only you can read it" />
               </Compartment>
@@ -101,13 +119,13 @@ export function Almirah({ contents, canOpen }: AlmirahProps) {
               <Drawer
                 place="bills"
                 name="Bills"
-                line={bills ?? "Nothing due"}
+                line={bills ?? "Bills and dues land here"}
                 canOpen={canOpen}
               />
               <Drawer
                 place="money"
                 name="Money"
-                line={money ?? "Who owes whom"}
+                line={money ?? "Who owes whom, kept here"}
                 canOpen={canOpen}
               />
             </div>
@@ -134,17 +152,19 @@ function Compartment({
   children: React.ReactNode;
 }) {
   const shared = { "data-place": place, className: `group ${className}` };
-  return canOpen ? (
-    <Link
-      href={`/${place}`}
-      {...shared}
-      className={`${shared.className} hover:bg-white/8 focus-visible:-outline-offset-4 focus-visible:outline-brass`}
-    >
-      {children}
-    </Link>
-  ) : (
-    <div {...shared}>{children}</div>
-  );
+  if (canOpen) {
+    const linkClass = `${shared.className} hover:bg-white/8 focus-visible:-outline-offset-4 focus-visible:outline-brass`;
+    return OPENS_WITH_A_SHOW.includes(place) ? (
+      <OpeningLink href={`/${place}`} place={place} className={linkClass}>
+        {children}
+      </OpeningLink>
+    ) : (
+      <Link href={`/${place}`} {...shared} className={linkClass}>
+        {children}
+      </Link>
+    );
+  }
+  return <div {...shared}>{children}</div>;
 }
 
 /** The front edge of a shelf, with a brass name plate. */
@@ -223,6 +243,21 @@ function Door({ side }: { side: "left" | "right" }) {
         ) : (
           <span className="absolute inset-x-5 top-8 bottom-28 bg-linear-115 from-[#dff1ef] from-30% via-white via-45% to-[#b9dcd8] to-60%" />
         )}
+      </div>
+    </div>
+  );
+}
+
+/** A cloth-bound diary whose cover lifts when you open it. */
+function Diary() {
+  return (
+    <div aria-hidden className="relative h-36 w-28 perspective-[600px]">
+      <span className="absolute right-6 -bottom-3 h-8 w-4 bg-brass [clip-path:polygon(0_0,100%_0,100%_100%,50%_75%,0_100%)]" />
+      <div className="absolute inset-y-1 right-0 left-1 rounded-r-sm bg-paper bg-[repeating-linear-gradient(transparent_0_11px,#cfdcda_11px_12px)] bg-position-[0_18px]" />
+      <div className="absolute inset-0 origin-left rounded-[5px] bg-berry transition-transform duration-700 ease-in-out backface-visible group-data-opening:transform-[rotateY(-150deg)]">
+        <span className="absolute inset-y-0 left-0 w-3 rounded-l-[5px] bg-[#7d0b2d]" />
+        <span className="absolute top-6 right-5 left-7 h-7 rounded-xs bg-paper" />
+        <span className="absolute inset-y-0 right-4 w-1.5 bg-[#4f071d]" />
       </div>
     </div>
   );
