@@ -1285,5 +1285,122 @@
       "date": null,
       "asks": null
     }
+  },
+  {
+    "message": "Mummy ko 1000 dene hain",
+    "language": "hinglish",
+    "needs": "rules",
+    "expected": {
+      "intent": "log_transaction",
+      "movement": "i_owe",
+      "amountPaise": 100000,
+      "person": "Mummy",
+      "date": "2026-12-16",
+      "asks": null
+    }
+  },
+  {
+    "message": "Rahul se 500 lene hain",
+    "language": "hinglish",
+    "needs": "rules",
+    "expected": {
+      "intent": "log_transaction",
+      "movement": "owed_to_me",
+      "amountPaise": 50000,
+      "person": "Rahul",
+      "date": "2026-12-16",
+      "asks": null
+    }
+  },
+  {
+    "message": "Priya ko 1.5k bhejne hain",
+    "language": "hinglish",
+    "needs": "rules",
+    "expected": {
+      "intent": "log_transaction",
+      "movement": "i_owe",
+      "amountPaise": 150000,
+      "person": "Priya",
+      "date": "2026-12-16",
+      "asks": null
+    }
+  },
+  {
+    "message": "Amit se dedh hazaar lene hain",
+    "language": "hinglish",
+    "needs": "rules",
+    "expected": {
+      "intent": "log_transaction",
+      "movement": "owed_to_me",
+      "amountPaise": 150000,
+      "person": "Amit",
+      "date": "2026-12-16",
+      "asks": null
+    }
+  },
+  {
+    "message": "I owe Neha 750",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "log_transaction",
+      "movement": "i_owe",
+      "amountPaise": 75000,
+      "person": "Neha",
+      "date": "2026-12-16",
+      "asks": null
+    }
+  },
+  {
+    "message": "Rohit owes me 2000",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "log_transaction",
+      "movement": "owed_to_me",
+      "amountPaise": 200000,
+      "person": "Rohit",
+      "date": "2026-12-16",
+      "asks": null
+    }
+  },
+  {
+    "message": "Passport expires on 12 March 2028",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": null,
+      "person": "Passport expires",
+      "date": "2028-03-12",
+      "asks": null
+    }
+  },
+  {
+    "message": "car insurance expiry 5 Jan",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": null,
+      "person": "Car insurance expires",
+      "date": "2027-01-05",
+      "asks": null
+    }
+  },
+  {
+    "message": "Driving licence valid till 4 Aug 2031",
+    "language": "en",
+    "needs": "rules",
+    "expected": {
+      "intent": "add_due",
+      "movement": null,
+      "amountPaise": null,
+      "person": "Driving licence expires",
+      "date": "2031-08-04",
+      "asks": null
+    }
   }
 ]

@@ -50,6 +50,17 @@ export function previewMessage(message: string, now: Date): Preview | null {
     if (result.status === "ask") return asks(result.question.prompt);
     const { movement, amountPaise, occurredOn, purpose } = result.transaction;
     const { kind, direction } = MOVEMENTS[movement];
+    const name = draft.personName ? toDisplayName(draft.personName) : null;
+    if (kind === "owe" && name) {
+      const amount = formatPaise(amountPaise);
+      return {
+        headline:
+          direction === "out"
+            ? `${name} owes you ${amount}`
+            : `You owe ${name} ${amount}`,
+        details: [purpose ?? "in Money"].filter((detail) => detail !== null),
+      };
+    }
     return {
       headline: `${movementLabel(kind, direction)} ${formatPaise(amountPaise)}`,
       details: [

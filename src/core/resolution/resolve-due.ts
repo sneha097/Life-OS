@@ -12,7 +12,7 @@ import type { Question } from "./question";
 import type { Asked, ResolveContext } from "./resolve";
 
 export interface ResolvedDue {
-  kind: "bill" | "task";
+  kind: "bill" | "task" | "renewal";
   title: string;
   /** Null for tasks, and for bills whose amount isn't known yet. */
   amountPaise: number | null;

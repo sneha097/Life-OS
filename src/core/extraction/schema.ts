@@ -51,9 +51,11 @@ export const extractionSchema = z.object({
     .nullable()
     .describe("What the money, bill or reminder is for, in a few words"),
   dueKind: z
-    .enum(["bill", "task"])
+    .enum(["bill", "task", "renewal"])
     .nullable()
-    .describe("Only for add_due. bill: money to pay. task: anything else."),
+    .describe(
+      "Only for add_due. bill: money to pay. renewal: a document that expires, such as a passport, licence or insurance. task: anything else.",
+    ),
   repeats: z
     .enum(["monthly", "yearly"])
     .nullable()
@@ -84,6 +86,11 @@ export const draftSchema = extractionSchema.extend({
   amountUnknown: z.boolean().nullish(),
   // Added in Phase 3: the messages that answer a "recall" question.
   recalledIds: z.array(z.uuid()).nullish(),
+  // Added in Phase 5: what LIFE OS first made of a message the user moved.
+  // Each one is a sentence the rules read wrongly.
+  movedFrom: z.enum(INTENTS).nullish(),
+  // Added in Phase 5: Smart search's short answer, from recalledIds alone.
+  answer: z.string().nullish(),
 });
 
 export type Draft = z.infer<typeof draftSchema>;

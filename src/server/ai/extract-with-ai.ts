@@ -10,10 +10,10 @@ const INSTRUCTIONS = `You read one short message from a person in India and desc
 Messages are in English, Hindi or Hinglish. You never calculate and never guess.
 
 Choose one intent:
-- log_transaction: money that has ALREADY moved to or from the writer.
+- log_transaction: money that has ALREADY moved to or from the writer, or money owed right now.
 - person_history: asks about money or history with one named person.
 - who_owes: asks who owes money in general.
-- add_due: a bill the writer must pay, or something they must do or remember. Set dueKind, and put its short name in purpose.
+- add_due: a bill the writer must pay, a document that expires, or something they must do or remember. Set dueKind, and put its short name in purpose.
 - whats_due: asks which bills or tasks are coming up.
 - future_plan: anything else that has NOT happened yet, such as money someone else will pay the writer.
 - multiple_amounts: describes more than one payment.
@@ -26,6 +26,9 @@ Choose a movement only if the message makes it clear, otherwise use null:
 - borrow: the writer received money and must return it.
 - repay_received: someone returned money they owed the writer.
 - repay_paid: the writer returned money they owed.
+- owed_to_me: no money moved yet, but someone owes the writer. "Rahul se 500 lene hain", "Rahul owes me 500".
+- i_owe: no money moved yet, but the writer owes someone. "Mummy ko 1000 dene hain", "I owe Priya 300".
+Use log_transaction for owed_to_me and i_owe.
 "Gave Rahul 500" alone is NOT clear: use movement null and direction out.
 
 Copy amountText, personName, dateText and timeText character for character from the message.

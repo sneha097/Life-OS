@@ -24,6 +24,42 @@ const AMOUNT_PATTERN = new RegExp(
   "giu",
 );
 
+/** Hindi counts said before a unit: "dedh hazaar", "do lakh", "dhai sau". */
+const SPOKEN_COUNTS: Record<string, [whole: string, fraction: string]> = {
+  ek: ["1", ""],
+  dedh: ["1", "5"],
+  do: ["2", ""],
+  dhai: ["2", "5"],
+  dhaai: ["2", "5"],
+  adhai: ["2", "5"],
+  teen: ["3", ""],
+  char: ["4", ""],
+  chaar: ["4", ""],
+  paanch: ["5", ""],
+  panch: ["5", ""],
+  chhe: ["6", ""],
+  saat: ["7", ""],
+  aath: ["8", ""],
+  nau: ["9", ""],
+  das: ["10", ""],
+  bees: ["20", ""],
+  pachas: ["50", ""],
+  pachaas: ["50", ""],
+};
+const SPOKEN_UNITS: Record<string, number> = {
+  sau: 100,
+  hazar: 1_000,
+  hazaar: 1_000,
+  hajar: 1_000,
+  hajaar: 1_000,
+  lakh: 100_000,
+  lac: 100_000,
+};
+const SPOKEN_PATTERN = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?<count>${Object.keys(SPOKEN_COUNTS).join("|")}) (?<unit>${Object.keys(SPOKEN_UNITS).join("|")})(?<suffix> (?:rupees?|rupaye|rupay|rs))?(?!\p{L})`,
+  "giu",
+);
+
 export interface AmountMatch {
   text: string;
   start: number;
@@ -54,6 +90,27 @@ export function findAmounts(text: string): AmountMatch[] {
     });
   }
 
+  // "dedh hazaar": only a count followed by a unit, so "do" alone is a word.
+  for (const match of text.matchAll(SPOKEN_PATTERN)) {
+    const { count, unit, suffix } = match.groups!;
+    const [whole, fraction] = SPOKEN_COUNTS[count.toLowerCase()];
+    const paise = toPaise(
+      whole,
+      fraction,
+      undefined,
+      SPOKEN_UNITS[unit.toLowerCase()],
+    );
+    if (paise === null) continue;
+    matches.push({
+      text: match[0],
+      start: match.index,
+      end: match.index + match[0].length,
+      paise,
+      hasCurrency: Boolean(suffix),
+    });
+  }
+  matches.sort((a, b) => a.start - b.start);
+
   const marked = matches.filter((match) => match.hasCurrency);
   return (marked.length > 0 ? marked : matches).map(
     ({ text: amountText, start, end, paise }) => ({
@@ -76,9 +133,11 @@ function toPaise(
   whole: string,
   fraction: string,
   unit: string | undefined,
+  spokenUnit = 1,
 ): number | null {
   const digits = BigInt(whole.replaceAll(",", "") + fraction);
-  const multiplier = BigInt(unit ? MULTIPLIERS[unit.toLowerCase()] : 1);
+  const multiplier =
+    BigInt(unit ? MULTIPLIERS[unit.toLowerCase()] : 1) * BigInt(spokenUnit);
   const scaled = digits * multiplier * BigInt(100);
   const divisor = BigInt(10) ** BigInt(fraction.length);
 

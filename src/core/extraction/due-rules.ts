@@ -21,6 +21,10 @@ const ABOUT_MONEY = word(
 );
 const ALREADY_HAPPENED =
   /^(?:i |i['’]ve )?(?:paid|cleared|spent|lent|borrowed|got|received|gave|bought)(?!\p{L})/iu;
+/** "Passport expires on 12 March 2028", "Licence valid till 2030-01-04". */
+const EXPIRES = word(
+  String.raw`expire (?:ho(?:ga|gi|ta|ti|ne)|hai|hain)(?: wala| wali)?|expires?|expiring|expiry(?: date)?(?: is)?|valid (?:till|until|upto|up to)|renew(?:al)? (?:by|due|before)`,
+);
 /** Someone else's promise isn't the user's to-do. */
 const THEIR_PROMISE = word(String.raw`will|lene (?:hai|hain)|dega|degi|denge`);
 
@@ -61,6 +65,7 @@ export function extractDue(text: string): Extraction | null {
 
   const date = findDatePhrase(text);
   const repeat = findRepeat(text);
+  if (date && EXPIRES.test(text)) return readRenewal(text, date, repeat);
   const isPlanned = date && (PLANNED.test(text) || /^monthly /i.test(text));
   if (!REMIND.test(text) && !isPlanned && !repeat?.isClear) return null;
 
@@ -92,6 +97,26 @@ export function extractDue(text: string): Extraction | null {
     amountText: amount?.text ?? null,
     dateText: date?.text ?? null,
     timeText: time?.text ?? null,
+    repeats: repeat?.repeats ?? null,
+  };
+}
+
+/** A document with its expiry date. The amount, if any, isn't the point. */
+function readRenewal(
+  text: string,
+  date: NonNullable<ReturnType<typeof findDatePhrase>>,
+  repeat: ReturnType<typeof findRepeat>,
+): Extraction | null {
+  let rest = cutOut(text, date);
+  if (repeat) rest = rest.replace(repeat.text, " ");
+  const name = toTitle(rest.replace(new RegExp(EXPIRES.source, "giu"), " "));
+  if (!name || name.split(" ").length > MAX_TITLE_WORDS) return null;
+  return {
+    ...EMPTY_EXTRACTION,
+    intent: "add_due",
+    dueKind: "renewal",
+    purpose: `${name} expires`,
+    dateText: date.text,
     repeats: repeat?.repeats ?? null,
   };
 }

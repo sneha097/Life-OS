@@ -17,6 +17,8 @@ export function extractWithRules(message: string): Extraction | null {
 
   const due = extractDue(text);
   if (due) return due;
+  const owed = matchOwed(text);
+  if (owed) return owed;
   if (FUTURE.test(text)) return null;
 
   // Remove the date first, so "12/12" is never read as an amount.
@@ -184,6 +186,41 @@ const TRANSACTION_RULES: TransactionRule[] = [
   },
 ];
 
+/** "hai", "hain", "he", and "baaki hai" (still left). */
+const STILL_HI = String.raw`(?:baa?ki )?(?:hai|hain|he|h)`;
+const GIVE_LATER_HI = String.raw`(?:dene|dena|deni|bhejne|bhejna|lautane|lautana|wapas karne|wapas dene|wapas karna|return karne|transfer karne)`;
+const GET_LATER_HI = String.raw`(?:lene|lena|leni|wapas lene|wapas lena|milne|milna)`;
+
+/** Money owed right now, though none has moved: "Mummy ko 1000 dene hain". */
+const OWED_RULES: TransactionRule[] = [
+  {
+    movement: "owed_to_me",
+    direction: "out",
+    patterns: [
+      `${NAME} se § ${GET_LATER_HI} ${STILL_HI}`,
+      `${NAME} ko (?:mujhe|muje|hume|humein) § ${GIVE_LATER_HI} ${STILL_HI}`,
+      `${NAME} (?:owes|still owes) me §(?: for ${PURPOSE})?`,
+      `${NAME} has to (?:pay|give|return)(?: me)? §(?: back)?`,
+    ],
+  },
+  {
+    movement: "i_owe",
+    direction: "in",
+    patterns: [
+      `${NAME} ko § ${GIVE_LATER_HI} ${STILL_HI}`,
+      `${NAME} ko § (?:ke |ka )?(?:paise )?${GIVE_LATER_HI} ${STILL_HI}`,
+      `(?:i )?(?:owe|still owe) ${NAME} §(?: for ${PURPOSE})?`,
+      `(?:i )?(?:owe|still owe) § to ${NAME}(?: for ${PURPOSE})?`,
+    ],
+  },
+];
+
+const COMPILED_OWED = OWED_RULES.map((rule) => ({
+  ...rule,
+  withAmount: rule.patterns.map(wholeSentence),
+  withoutAmount: [],
+}));
+
 const LEDGER = String.raw`(?:history|ledger|account|balance|khata|hisaa?b)`;
 
 const PERSON_QUESTIONS = [
@@ -232,14 +269,32 @@ const NOT_A_NAME = new Set(
   ).split(" "),
 );
 
+function matchOwed(text: string): Extraction | null {
+  if (findDatePhrase(text)) return null; // with a day, it's a reminder
+  const amounts = findAmounts(text);
+  if (amounts.length !== 1) return null;
+  const [amount] = amounts;
+  const sentence = tidy(cut(text, amount.start, amount.end, ` ${AMOUNT} `));
+  const match = matchTransaction(sentence, true, COMPILED_OWED);
+  return match
+    ? {
+        ...EMPTY_EXTRACTION,
+        ...match,
+        intent: "log_transaction",
+        amountText: amount.text,
+      }
+    : null;
+}
+
 function matchTransaction(
   sentence: string,
   hasAmount: boolean,
+  rules = COMPILED_RULES,
 ): Pick<
   Extraction,
   "movement" | "direction" | "personName" | "purpose"
 > | null {
-  for (const rule of COMPILED_RULES) {
+  for (const rule of rules) {
     const patterns = hasAmount ? rule.withAmount : rule.withoutAmount;
     for (const pattern of patterns) {
       const match = pattern.exec(sentence);
