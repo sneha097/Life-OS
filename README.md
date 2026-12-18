@@ -40,7 +40,24 @@ passphrase --PBKDF2, 600,000 rounds--> wrapping key --unlocks--> data key --AES-
 
 The AI only copies words out of a message. Code turns "2k" into paise, and SQL works out every balance, so a balance can't be invented.
 
+Money that hasn't moved yet counts too: "Mummy ko 1000 dene hain" is "you owe Mummy ₹1,000" until it's paid back. Documents that expire, such as a passport, are reminded a month, a week and a day ahead. Each morning at 8, people with notifications on get one summary of what's due that day.
+
 Reminders wait in Postgres, because QStash's free plan holds a message for 7 days at most. A daily job hands over the ones that are close, and QStash delivers each at its exact time: as a phone notification, or by email if the user has none turned on. Finished bills are skipped at delivery.
+
+## Asking
+
+"Where did I park?" first searches by words, with tested ranking and no AI. People who turn on **Smart search** in Account also get search by meaning:
+
+1. Each shelf, bill and money note gets a vector from Gemini, stored with pgvector. Locker and diary entries never leave the device unencrypted, so they're never searched.
+2. A question is matched by words and by meaning, and the two lists are merged with reciprocal rank fusion.
+3. Gemini reads the best eight notes and writes a short answer, naming the notes it used.
+4. The answer is shown only if every note it names was one it was given. Otherwise the word matches stand alone.
+
+Turning Smart search off deletes every vector.
+
+## Fixing mistakes
+
+**Wrong place?** under a reply undoes what was made and reads the message again as a note, a reminder or money, asking for anything missing. The draft keeps `movedFrom`, so each correction is a sentence the rules can learn from.
 
 ## On the phone
 

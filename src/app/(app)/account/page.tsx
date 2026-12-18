@@ -5,10 +5,12 @@ import { ChangeKeyForm } from "@/features/account/change-key-form";
 import { DeleteAccount } from "@/features/account/delete-account";
 import { LogOutButton } from "@/features/account/log-out-button";
 import { Notifications } from "@/features/account/notifications";
+import { SettingSwitch } from "@/features/account/setting-switch";
 import { InstallCard } from "@/features/app/install-card";
 import { requireUser } from "@/server/auth/session";
 import { asUser } from "@/server/db/as-user";
 import { getServiceContext } from "@/server/services/context";
+import { readSettings } from "@/server/services/settings";
 import { getVaultHeader } from "@/server/services/vault";
 
 export const metadata: Metadata = { title: "Account" };
@@ -16,7 +18,10 @@ export const metadata: Metadata = { title: "Account" };
 export default async function AccountPage() {
   const { email } = await requireUser();
   const { db, userId } = await getServiceContext();
-  const vaultHeader = await asUser(db, userId, getVaultHeader);
+  const [vaultHeader, settings] = await asUser(db, userId, (tx) =>
+    Promise.all([getVaultHeader(tx), readSettings(tx)]),
+  );
+  const hasAi = Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY);
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-4 py-6">
@@ -28,7 +33,38 @@ export default async function AccountPage() {
 
       <Section title="Reminders">
         <Notifications />
+        <div className="mt-4 border-t-2 border-dashed border-rule pt-4">
+          <SettingSwitch
+            name="morningSummary"
+            label="Morning summary"
+            detail="At 8 every morning, one notification with what's due that day. Nothing comes on a quiet day."
+            isOn={settings.morningSummary}
+          />
+        </div>
       </Section>
+
+      {hasAi && (
+        <Section title="Smart search">
+          <SettingSwitch
+            name="smartSearch"
+            label="Search by meaning"
+            detail={
+              <>
+                <p>
+                  Ask “when is my train?” and get an answer from a note that
+                  only says “PNR 4521890765, 20 Dec”.
+                </p>
+                <p className="mt-2">
+                  Your shelf, bills and money notes go to Google&apos;s AI to do
+                  this. Locker and diary entries never do. Turning it off
+                  deletes what was made.
+                </p>
+              </>
+            }
+            isOn={settings.smartSearch}
+          />
+        </Section>
+      )}
 
       {vaultHeader && (
         <Section title="Locker passphrase">

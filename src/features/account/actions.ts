@@ -10,6 +10,7 @@ import { getPushSender, isPushService } from "@/server/push/send";
 import * as account from "@/server/services/account";
 import { getServiceContext } from "@/server/services/context";
 import { addDevice, removeDevice } from "@/server/services/notifications";
+import { changeSettings } from "@/server/services/settings";
 import { vaultHeaderSchema } from "@/features/vault/schemas";
 
 const key = z
@@ -73,4 +74,17 @@ export async function deleteMyAccount(): Promise<false> {
   const supabase = await createSupabaseClient();
   await supabase.auth.signOut({ scope: "local" });
   redirect("/");
+}
+
+const settingsSchema = z
+  .object({ smartSearch: z.boolean(), morningSummary: z.boolean() })
+  .partial();
+
+/** Saves a choice from Account. Turning Smart search off deletes its vectors. */
+export async function changeSetting(
+  changes: z.infer<typeof settingsSchema>,
+): Promise<void> {
+  const context = await getServiceContext();
+  await changeSettings(context, settingsSchema.parse(changes));
+  revalidatePath("/account");
 }

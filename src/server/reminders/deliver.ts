@@ -43,6 +43,7 @@ export async function deliverReminder(
       tx
         .select({
           title: obligations.title,
+          kind: obligations.kind,
           amountPaise: obligations.amountPaise,
           dueOn: obligations.dueOn,
           dueTime: obligations.dueTime,
@@ -63,7 +64,7 @@ export async function deliverReminder(
     isSent =
       (await pushToDevices(db, userId, devices, channels.push, {
         title: name,
-        body: `Due ${when}`,
+        body: `${reminder.kind === "renewal" ? "Expires" : "Due"} ${when}`,
         tag: reminderId,
         url: "/bills",
       })) ||
@@ -84,7 +85,7 @@ export async function deliverReminder(
 }
 
 /** Returns true if at least one device got it. */
-async function pushToDevices(
+export async function pushToDevices(
   db: Database,
   userId: string,
   devices: (PushTarget & { id: string })[],

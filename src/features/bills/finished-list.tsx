@@ -4,6 +4,7 @@ import { useTransition } from "react";
 
 import { Button } from "@/components/button";
 import { formatPaise } from "@/core/money";
+import { doneWord } from "./describe-due";
 import type { Due } from "@/server/services/dues";
 import { reopenDue } from "./actions";
 
@@ -29,10 +30,10 @@ function FinishedRow({ due }: { due: Due }) {
       <Button
         variant="quiet"
         disabled={isPending}
-        aria-label={`Not ${due.kind === "bill" ? "paid" : "done"}: ${due.title}`}
+        aria-label={`Not ${doneWord(due.kind).toLowerCase()}: ${due.title}`}
         onClick={() => startTransition(() => reopenDue(due.id))}
       >
-        {due.kind === "bill" ? "Not paid" : "Not done"}
+        Not {doneWord(due.kind).toLowerCase()}
       </Button>
     </li>
   );

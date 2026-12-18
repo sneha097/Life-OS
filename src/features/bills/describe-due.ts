@@ -21,3 +21,15 @@ export function calendarParts(date: IsoDate) {
     weekday: part({ weekday: "long" }),
   };
 }
+
+const DONE_WORDS = { bill: "Paid", renewal: "Renewed", task: "Done" } as const;
+
+/** "Paid" for a bill, "Renewed" for a passport, "Done" for anything else. */
+export function doneWord(kind: keyof typeof DONE_WORDS): string {
+  return DONE_WORDS[kind];
+}
+
+/** A passport isn't "due": it expires. */
+export function dueWord(kind: keyof typeof DONE_WORDS): string {
+  return kind === "renewal" ? "Expires" : "Due";
+}

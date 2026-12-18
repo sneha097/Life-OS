@@ -17,6 +17,7 @@ const envSchema = z.object({
   CRON_SECRET: z.string().optional(),
   NEXT_PUBLIC_SITE_URL: z.url().default("http://localhost:3000"),
   AI_MODEL: z.string().min(1).default("gemini-3.1-flash-lite"),
+  EMBEDDING_MODEL: z.string().min(1).default("gemini-embedding-001"),
 });
 
 let cached: z.infer<typeof envSchema> | undefined;

@@ -9,7 +9,7 @@ import { describeRepeat, type Repeat } from "@/core/repeats";
 import { formatTime } from "@/core/times";
 import type { Due } from "@/server/services/dues";
 import { finishDue, stopRepeatingDue } from "./actions";
-import { calendarParts, describeWhen } from "./describe-due";
+import { calendarParts, describeWhen, doneWord } from "./describe-due";
 
 /** Long enough to see the stamp land before the page goes. */
 const STAMP_MS = 900;
@@ -23,7 +23,7 @@ export function CalendarLeaf({ due, today }: { due: Due; today: IsoDate }) {
 
   const { day, month, weekday } = calendarParts(due.dueOn);
   const isLate = daysUntil(due.dueOn, today) < 0;
-  const doneLabel = due.kind === "bill" ? "Paid" : "Done";
+  const doneLabel = doneWord(due.kind);
 
   function finish() {
     setHasFailed(false);
