@@ -1,10 +1,13 @@
 import type { NextConfig } from "next";
 
-/** Other sites can't show LIFE OS in a frame or learn which page you were on. */
+/**
+ * Other sites can't show LIFE OS in a frame. They learn only our address,
+ * never which page you were on. Google's button needs that address.
+ */
 const SECURITY_HEADERS = [
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "Referrer-Policy", value: "same-origin" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
 ];
 
 const nextConfig: NextConfig = {

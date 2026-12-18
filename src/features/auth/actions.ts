@@ -42,6 +42,32 @@ export async function logInWithGoogle(): Promise<void> {
   redirect(error ? "/login?error=google" : data.url);
 }
 
+const googleTokenSchema = z.object({
+  credential: z.string().min(20).max(8000),
+  nonce: z.string().min(16).max(200),
+});
+
+/** Google's button gives us a signed login. Supabase checks it before trusting it. */
+export async function logInWithGoogleToken(
+  credential: string,
+  nonce: string,
+): Promise<{ error: string }> {
+  const parsed = googleTokenSchema.safeParse({ credential, nonce });
+  if (!parsed.success) return { error: GOOGLE_FAILED };
+
+  const supabase = await createSupabaseClient();
+  const { error } = await supabase.auth.signInWithIdToken({
+    provider: "google",
+    token: parsed.data.credential,
+    nonce: parsed.data.nonce,
+  });
+  if (error) return { error: GOOGLE_FAILED };
+  redirect("/home");
+}
+
+const GOOGLE_FAILED =
+  "Google login didn't finish. Try again, or use your email.";
+
 /** Says the same thing either way, so nobody can test who has an account. */
 export async function sendResetLink(
   _previous: AuthState,

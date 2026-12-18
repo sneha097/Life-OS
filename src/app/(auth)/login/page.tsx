@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button } from "@/components/button";
 import { Slip } from "@/components/slip";
 import { logInWithGoogle } from "@/features/auth/actions";
+import { GoogleButton } from "@/features/auth/google-button";
 import { LoginForm } from "@/features/auth/login-form";
 
 export const metadata: Metadata = { title: "Log in" };
@@ -14,6 +15,7 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { error } = await searchParams;
+  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
   return (
     <main className="mx-auto grid min-h-dvh w-full max-w-md content-center gap-6 px-4 py-10">
@@ -31,14 +33,13 @@ export default async function LoginPage({
       </div>
       <Slip>
         {process.env.NEXT_PUBLIC_GOOGLE_LOGIN === "on" && (
-          <form
-            action={logInWithGoogle}
-            className="mb-4 border-b-2 border-dashed border-rule pb-5"
-          >
-            <Button type="submit" className="w-full">
-              Continue with Google
-            </Button>
-          </form>
+          <div className="mb-4 border-b-2 border-dashed border-rule pb-5">
+            {clientId ? (
+              <GoogleButton clientId={clientId} fallback={redirectButton} />
+            ) : (
+              redirectButton
+            )}
+          </div>
         )}
         <LoginForm
           initialState={{
@@ -50,6 +51,15 @@ export default async function LoginPage({
     </main>
   );
 }
+
+/** The older login, through Supabase's address. Used when Google's button can't load. */
+const redirectButton = (
+  <form action={logInWithGoogle}>
+    <Button type="submit" className="w-full">
+      Continue with Google
+    </Button>
+  </form>
+);
 
 function describeError(error: string): string {
   return error === "google"
