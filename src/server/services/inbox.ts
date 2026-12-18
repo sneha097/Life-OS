@@ -11,7 +11,7 @@ import {
   readWithoutAi,
 } from "@/core/extraction/extract";
 import { type Draft, EMPTY_EXTRACTION } from "@/core/extraction/schema";
-import { formatPaise } from "@/core/money";
+import { findAmounts, formatPaise } from "@/core/money";
 import { MOVEMENTS } from "@/core/movements";
 import type { Question } from "@/core/resolution/question";
 import {
@@ -55,7 +55,7 @@ export async function submitMessage(
   context: ServiceContext,
   text: string,
   askAi: AiExtractor | null,
-): Promise<void> {
+): Promise<{ inputId: string; intent: Draft["intent"] }> {
   const { db, userId, now } = context;
   const input: Input = { id: crypto.randomUUID(), receivedAt: now };
   const saveInput = (tx: Transaction) =>
@@ -68,7 +68,7 @@ export async function submitMessage(
       await saveInput(tx);
       await recordNew(tx, context, input, draft);
     });
-    return;
+    return { inputId: input.id, intent: draft.intent };
   }
 
   // The AI can be slow or fail. Save the message first so it's never lost, and
@@ -76,6 +76,7 @@ export async function submitMessage(
   await asUser(db, userId, saveInput);
   const draft = await extract(text, askAi);
   await asUser(db, userId, (tx) => recordNew(tx, context, input, draft));
+  return { inputId: input.id, intent: draft.intent };
 }
 
 /** Returns false if the answer doesn't fit the question. */
@@ -169,6 +170,79 @@ export async function confirmBill(
       .set({ status: "confirmed", question: null })
       .where(eq(extractions.id, pending.id));
   });
+}
+
+export const MOVE_TARGETS = ["shelf", "bills", "money"] as const;
+export type MoveTarget = (typeof MOVE_TARGETS)[number];
+
+/**
+ * "Wrong place?": undoes what LIFE OS made of a message and reads it again as
+ * the user says. Anything still missing, such as a date, is asked for.
+ */
+export async function moveInput(
+  context: ServiceContext,
+  inputId: string,
+  to: MoveTarget,
+): Promise<void> {
+  await asUser(context.db, context.userId, async (tx) => {
+    const [row] = await tx
+      .select({
+        id: extractions.id,
+        draft: extractions.draft,
+        rawText: inputs.rawText,
+        kind: inputs.kind,
+        receivedAt: inputs.receivedAt,
+      })
+      .from(extractions)
+      .innerJoin(inputs, eq(inputs.id, extractions.inputId))
+      .where(eq(extractions.inputId, inputId))
+      .for("update", { of: extractions });
+    if (!row || row.kind === "file") return;
+
+    await undoIn(tx, inputId);
+    const draft = movedDraft(row.rawText, row.draft, to);
+    const outcome = await interpret(
+      tx,
+      context,
+      { id: inputId, receivedAt: row.receivedAt },
+      draft,
+    );
+    await tx
+      .update(extractions)
+      .set({
+        status: outcome.question ? "needs_input" : "confirmed",
+        ...outcome,
+      })
+      .where(eq(extractions.id, row.id));
+  });
+}
+
+function movedDraft(text: string, old: Draft, to: MoveTarget): Draft {
+  const amounts = findAmounts(text);
+  const base: Draft = {
+    ...EMPTY_EXTRACTION,
+    source: old.source,
+    personChoice: null,
+    occurredOn: null,
+    movedFrom: old.movedFrom ?? old.intent,
+    amountText: amounts.length === 1 ? amounts[0].text : null,
+  };
+  switch (to) {
+    case "shelf":
+      return { ...base, intent: "remember", amountText: null, purpose: text };
+    case "money":
+      return { ...base, intent: "log_transaction", personName: old.personName };
+    case "bills":
+      return {
+        ...base,
+        intent: "add_due",
+        dueKind: base.amountText ? "bill" : "task",
+        purpose: old.intent === "remember" ? null : old.purpose,
+        dateText: old.dateText,
+        timeText: old.timeText,
+        repeats: old.repeats,
+      };
+  }
 }
 
 /** Removes everything recorded from a message. The message itself stays. */

@@ -9,6 +9,7 @@ import { checkSensitivity } from "@/core/memory/sensitive";
 import { parseAmount } from "@/core/money";
 import { getAiExtractor } from "@/server/ai/extract-with-ai";
 import { getAiBillReader } from "@/server/ai/read-bill-with-ai";
+import { getSmartSearch } from "@/server/ai/smart-search";
 import { readBill } from "@/server/files/read-bill";
 import {
   detectFileType,
@@ -23,6 +24,8 @@ import {
   type ServiceContext,
 } from "@/server/services/context";
 import * as inbox from "@/server/services/inbox";
+import { getSettings } from "@/server/services/settings";
+import { askNotes, indexNotes } from "@/server/services/smart-search";
 
 const messageSchema = z.string().trim().min(1).max(1000);
 const TOO_SENSITIVE =
@@ -56,9 +59,27 @@ export async function sendMessage(
     return TOO_SENSITIVE;
   }
 
-  await inbox.submitMessage(context, message.data, getAiExtractor());
+  const sent = await inbox.submitMessage(
+    context,
+    message.data,
+    getAiExtractor(),
+  );
+  if (sent.intent === "recall") await askSmartly(context, sent.inputId);
   finish(context);
   return null;
+}
+
+/** Adds an answer by meaning, for those who turned Smart search on. */
+async function askSmartly(context: ServiceContext, inputId: string) {
+  const smart = getSmartSearch();
+  if (!smart || !(await getSettings(context)).smartSearch) return;
+  try {
+    await askNotes(context, inputId, smart);
+  } catch (error) {
+    // The word matches are already saved, so the user still gets a reply.
+    // Only the error's name is logged: the question is private.
+    console.error("Smart search failed:", (error as Error).name);
+  }
 }
 
 export async function sendAnswer(
@@ -80,6 +101,19 @@ export async function sendAnswer(
 export async function undo(inputId: string): Promise<void> {
   const context = await getServiceContext();
   await inbox.undoInput(context, inputIdSchema.parse(inputId));
+  finish(context);
+}
+
+const moveSchema = z.enum(inbox.MOVE_TARGETS);
+
+/** "Wrong place?": reads the message again as the user says. */
+export async function move(inputId: string, to: string): Promise<void> {
+  const context = await getServiceContext();
+  await inbox.moveInput(
+    context,
+    inputIdSchema.parse(inputId),
+    moveSchema.parse(to),
+  );
   finish(context);
 }
 
@@ -152,6 +186,13 @@ function finish(context: ServiceContext) {
     const publish = getPublisher();
     if (publish) {
       await queueReminders(context.db, publish, context.now, context.userId);
+    }
+    // New notes get their vectors here, for those who chose Smart search.
+    const smart = getSmartSearch();
+    if (smart && (await getSettings(context)).smartSearch) {
+      await indexNotes(context, smart).catch((error: Error) =>
+        console.error("Indexing notes failed:", error.name),
+      );
     }
   });
 }

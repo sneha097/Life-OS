@@ -33,7 +33,7 @@ export type Reply =
   | { type: "who_owes"; balances: PersonBalance[] }
   | { type: "whats_due"; dues: Due[] }
   | { type: "remembered"; text: string }
-  | { type: "recalled"; memories: Memory[] }
+  | { type: "recalled"; memories: Memory[]; answer: string | null }
   | { type: "undone" }
   | { type: "message"; text: string };
 
@@ -172,7 +172,7 @@ function buildReply(row: InputRow, answers: Answers): Reply {
         (id) => answers.memories.get(id) ?? [],
       );
       return memories.length > 0
-        ? { type: "recalled", memories }
+        ? { type: "recalled", memories, answer: draft.answer ?? null }
         : message(
             "I don't have anything about that yet. Tell me once, and I'll know next time.",
           );

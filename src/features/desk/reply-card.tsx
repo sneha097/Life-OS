@@ -8,6 +8,7 @@ import type { FeedItem } from "@/server/services/feed";
 import { MemoryList } from "@/features/shelf/memory-list";
 import { BillForm } from "./bill-form";
 import { ForgetButton } from "./forget-button";
+import { MoveMenu } from "./move-menu";
 import { QuestionCard } from "./question-card";
 import { SavedCard } from "./saved-card";
 import { UndoButton } from "./undo-button";
@@ -17,14 +18,24 @@ export function ReplyCard({ item, today }: { item: FeedItem; today: IsoDate }) {
 
   switch (reply.type) {
     case "saved":
-      return <SavedCard inputId={inputId} transaction={reply.transaction} />;
-    case "due":
       return (
-        <div className="flex items-center justify-between gap-4">
-          <DueSummary due={reply.due} today={today} />
-          {/* Undoing a finished bill would also remove its payments. */}
-          {reply.due.status === "pending" && <UndoButton inputId={inputId} />}
-        </div>
+        <>
+          <SavedCard inputId={inputId} transaction={reply.transaction} />
+          {!item.isFile && <MoveMenu inputId={inputId} current="money" />}
+        </>
+      );
+    case "due":
+      // Undoing or moving a finished bill would also remove its payments.
+      return (
+        <>
+          <div className="flex items-center justify-between gap-4">
+            <DueSummary due={reply.due} today={today} />
+            {reply.due.status === "pending" && <UndoButton inputId={inputId} />}
+          </div>
+          {reply.due.status === "pending" && !item.isFile && (
+            <MoveMenu inputId={inputId} current="bills" />
+          )}
+        </>
       );
     case "question":
       return (
@@ -64,19 +75,35 @@ export function ReplyCard({ item, today }: { item: FeedItem; today: IsoDate }) {
       );
     case "remembered":
       return (
-        <div className="flex items-center justify-between gap-4">
-          <p>It&apos;s on your shelf. Ask for it any time.</p>
-          <ForgetButton inputId={inputId} />
-        </div>
+        <>
+          <div className="flex items-center justify-between gap-4">
+            <p>It&apos;s on your shelf. Ask for it any time.</p>
+            <ForgetButton inputId={inputId} />
+          </div>
+          <MoveMenu inputId={inputId} current="shelf" />
+        </>
       );
     case "recalled":
-      return <MemoryList memories={reply.memories} />;
+      return reply.answer ? (
+        <>
+          <p className="text-xl font-semibold">{reply.answer}</p>
+          <p className="mt-3 mb-1 text-sm font-semibold text-muted">
+            From your notes
+          </p>
+          <MemoryList memories={reply.memories} />
+        </>
+      ) : (
+        <MemoryList memories={reply.memories} />
+      );
     case "undone":
       return (
-        <div className="flex items-center justify-between gap-4">
-          <p className="text-muted">Undone. Nothing is recorded.</p>
-          <ForgetButton inputId={inputId} />
-        </div>
+        <>
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-muted">Undone. Nothing is recorded.</p>
+            <ForgetButton inputId={inputId} />
+          </div>
+          {!item.isFile && <MoveMenu inputId={inputId} current={null} />}
+        </>
       );
     case "message":
       return <p>{reply.text}</p>;

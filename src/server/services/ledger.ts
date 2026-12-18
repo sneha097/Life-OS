@@ -32,10 +32,11 @@ export interface PersonLedger extends PersonBalance {
 
 /**
  * Balances are always calculated here, in SQL, and never stored. Money out
- * (lent, paid back) raises what they owe. Money in (borrowed, repaid) lowers it.
+ * (lent, paid back, "owes you") raises what they owe. Money in (borrowed,
+ * repaid, "you owe") lowers it.
  */
 const balancePaise = sumPaise(sql`case
-  when ${transactions.kind} not in ('lend', 'borrow', 'repay') then 0
+  when ${transactions.kind} not in ('lend', 'borrow', 'repay', 'owe') then 0
   when ${transactions.direction} = 'out' then ${transactions.amountPaise}
   else -${transactions.amountPaise}
 end`);
