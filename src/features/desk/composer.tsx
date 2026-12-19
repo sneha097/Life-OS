@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { Button } from "@/components/button";
+import { Icon } from "@/components/icon";
 import { Slip } from "@/components/slip";
 import { type Place, readMessage } from "@/core/memory/place";
 import { searchWords } from "@/core/memory/recall";
@@ -265,14 +266,18 @@ export function Composer({
           variant="secondary"
           disabled={isPending}
           onClick={() => cameraRef.current?.click()}
+          className="inline-flex items-center gap-2"
         >
+          <Icon name="camera" />
           Take a photo
         </Button>
         <Button
           variant="secondary"
           disabled={isPending}
           onClick={() => galleryRef.current?.click()}
+          className="inline-flex items-center gap-2"
         >
+          <Icon name="image" />
           Photo or PDF
         </Button>
         {QUESTIONS.map((question) => (
@@ -281,7 +286,9 @@ export function Composer({
             variant="secondary"
             disabled={isPending}
             onClick={() => submit(question)}
+            className="inline-flex items-center gap-2"
           >
+            <Icon name="question" />
             {question}
           </Button>
         ))}

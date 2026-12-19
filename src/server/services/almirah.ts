@@ -4,6 +4,7 @@ import { dateInTimeZone } from "@/core/dates";
 import { isAbout, type Memory } from "@/core/memory/recall";
 import type { VaultHeader } from "@/core/vault/crypto";
 import { asUser } from "@/server/db/as-user";
+import { pushSubscriptions } from "@/server/db/schema";
 import type { ServiceContext } from "./context";
 import { type Due, listDues } from "./dues";
 import { buildFeed, type FeedItem } from "./feed";
@@ -23,6 +24,8 @@ export interface AlmirahView {
   spentThisMonthPaise: number;
   /** Null until the user sets up their locker. */
   vaultHeader: VaultHeader | null;
+  /** What a new person has done so far, for the Get started card. */
+  setup: { hasSaved: boolean; hasLocker: boolean; hasReminders: boolean };
 }
 
 const RECENT_INPUTS = 30;
@@ -38,7 +41,7 @@ export async function getAlmirah(
   const monthStart = `${today.slice(0, 7)}-01`;
 
   return asUser(db, userId, async (tx) => {
-    const [rows, shelf, dues, balances, spending, vaultHeader] =
+    const [rows, shelf, dues, balances, spending, vaultHeader, devices] =
       await Promise.all([
         listRecentInputs(tx, RECENT_INPUTS),
         listShelf(tx, context),
@@ -46,6 +49,10 @@ export async function getAlmirah(
         listBalances(tx),
         getSpending(tx, monthStart),
         getVaultHeader(tx),
+        tx
+          .select({ id: pushSubscriptions.id })
+          .from(pushSubscriptions)
+          .limit(1),
       ]);
 
     const latest = rows.at(-1);
@@ -67,6 +74,11 @@ export async function getAlmirah(
       balances: balances.filter((person) => person.balancePaise !== 0),
       spentThisMonthPaise: spending.totalPaise,
       vaultHeader,
+      setup: {
+        hasSaved: rows.length > 0,
+        hasLocker: vaultHeader !== null,
+        hasReminders: devices.length > 0,
+      },
     };
   });
 }

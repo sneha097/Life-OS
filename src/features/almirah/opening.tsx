@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { OPENED_KEY, SEEN_CLASS } from "./opened";
 
@@ -12,6 +12,25 @@ import { OPENED_KEY, SEEN_CLASS } from "./opened";
  */
 export function OpeningDoors() {
   const [isDone, setIsDone] = useState(false);
+  const [isInView, setIsInView] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+
+  // Below the fold, as on the front page, the doors wait until they're seen.
+  useEffect(() => {
+    const element = frame.current;
+    if (!element) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsInView(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.35 },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   useLayoutEffect(() => {
     if (readOpened()) document.documentElement.classList.add(SEEN_CLASS);
@@ -30,15 +49,18 @@ export function OpeningDoors() {
 
   return (
     <div
+      ref={frame}
       aria-hidden
       className="opening-doors pointer-events-none absolute inset-0 z-10 flex perspective-[1400px]"
     >
-      <div className="steel-panel relative w-1/2 origin-left animate-door-left border-r-2 border-steel-dark backface-visible">
+      <div
+        className={`steel-panel relative w-1/2 origin-left border-r-2 border-steel-dark backface-visible ${isInView ? "animate-door-left" : ""}`}
+      >
         <span className="absolute top-1/2 right-4 h-20 w-3 -translate-y-1/2 rounded-full bg-brass" />
         <span className="absolute inset-x-6 top-8 h-4 rounded-xs bg-steel-dark/40" />
       </div>
       <div
-        className="steel-panel relative w-1/2 origin-right animate-door-right backface-visible"
+        className={`steel-panel relative w-1/2 origin-right backface-visible ${isInView ? "animate-door-right" : ""}`}
         onAnimationEnd={finish}
       >
         <span className="absolute top-1/2 left-4 h-20 w-3 -translate-y-1/2 rounded-full bg-brass" />

@@ -2,19 +2,12 @@
 
 import { useRef, useState } from "react";
 
-import { Button } from "@/components/button";
 import { type Place, type Reading, readMessage } from "@/core/memory/place";
+import { Icon } from "@/components/icon";
+import { PLACE_DETAILS, PlacePicker } from "./place-picker";
 import { VoiceButton } from "./voice-button";
 
 export const MAX_LENGTH = 1000;
-
-const PLACE_NAMES: Record<Place, string> = {
-  shelf: "Shelf",
-  bills: "Bills",
-  money: "Money",
-  locker: "Locker",
-  diary: "Diary",
-};
 
 /** Lets the user decide where a message goes, before it's saved. */
 export interface PlaceChoice {
@@ -62,7 +55,7 @@ export function MessageBox({
     (attachment
       ? null
       : placeChoice?.value && !isSecret
-        ? `I'll keep this in ${PLACE_NAMES[placeChoice.value]}.`
+        ? `I'll keep this in ${PLACE_DETAILS[placeChoice.value].name}.`
         : reading && describe(reading));
 
   function heard(words: string) {
@@ -82,32 +75,32 @@ export function MessageBox({
       }}
     >
       {attachment}
-      <div className="flex items-end gap-3">
-        <label htmlFor="message" className="sr-only">
-          What should I keep for you?
-        </label>
-        <textarea
-          id="message"
-          value={text}
-          autoFocus={autoFocus}
-          rows={1}
-          maxLength={MAX_LENGTH}
-          placeholder={placeholder}
-          className="field-sizing-content max-h-52 min-h-12 min-w-0 flex-1 resize-none px-2 py-2 font-hand text-2xl leading-snug outline-none placeholder:text-muted/80"
-          onChange={(event) => {
-            before.current = null;
-            setProblem(null);
-            onChange(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            const isEnter = event.key === "Enter" && !event.shiftKey;
-            // While typing Hindi, Enter picks a word and shouldn't send.
-            if (isEnter && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              onSubmit();
-            }
-          }}
-        />
+      <label htmlFor="message" className="sr-only">
+        What should I keep for you?
+      </label>
+      <textarea
+        id="message"
+        value={text}
+        autoFocus={autoFocus}
+        rows={1}
+        maxLength={MAX_LENGTH}
+        placeholder={placeholder}
+        className="field-sizing-content block max-h-52 min-h-12 w-full resize-none px-2 py-2 font-hand text-2xl leading-snug outline-none placeholder:text-muted/80"
+        onChange={(event) => {
+          before.current = null;
+          setProblem(null);
+          onChange(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          const isEnter = event.key === "Enter" && !event.shiftKey;
+          // While typing Hindi, Enter picks a word and shouldn't send.
+          if (isEnter && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            onSubmit();
+          }
+        }}
+      />
+      <div className="mt-1 flex items-center gap-2">
         <VoiceButton
           onStart={() => {
             before.current = null;
@@ -119,41 +112,29 @@ export function MessageBox({
           }}
           onProblem={setProblem}
         />
-        <Button type="submit" disabled={isBusy || !canSend}>
-          Keep it
-        </Button>
+        <div className="ml-auto flex items-center gap-2">
+          {placeChoice && (
+            <PlacePicker
+              value={placeChoice.value}
+              options={placeChoice.options}
+              guess={placeChoice.guess}
+              onChange={placeChoice.onChange}
+              lockedTo={isSecret ? "locker" : null}
+            />
+          )}
+          <button
+            type="submit"
+            disabled={isBusy || !canSend}
+            className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full bg-steel-dark py-1 pr-4 pl-3 font-semibold text-white shadow-[0_2px_0_var(--color-inside)] transition-colors hover:bg-inside disabled:cursor-not-allowed disabled:bg-ink/15 disabled:text-ink/50 disabled:shadow-none"
+          >
+            <Icon name="keep" className="size-4" />
+            Keep it
+          </button>
+        </div>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2">
-        <p aria-live="polite" className="min-h-6 flex-1 text-muted">
-          {hint}
-        </p>
-        {placeChoice && (
-          <label className="flex items-center gap-2 text-sm text-muted">
-            Keep in
-            <select
-              value={isSecret ? "locker" : (placeChoice.value ?? "")}
-              disabled={isSecret}
-              onChange={(event) =>
-                placeChoice.onChange(
-                  (event.target.value || null) as Place | null,
-                )
-              }
-              className="min-h-9 cursor-pointer rounded-md border border-muted/50 bg-paper px-2 font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <option value="">
-                {placeChoice.guess
-                  ? `Auto (${PLACE_NAMES[placeChoice.guess]})`
-                  : "Auto"}
-              </option>
-              {placeChoice.options.map((place) => (
-                <option key={place} value={place}>
-                  {PLACE_NAMES[place]}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
+      <p aria-live="polite" className="min-h-6 px-2 pt-1 text-muted">
+        {hint}
+      </p>
     </form>
   );
 }

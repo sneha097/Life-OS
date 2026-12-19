@@ -5,6 +5,7 @@ import { Almirah } from "@/features/almirah/almirah";
 import { describeBills, describeMoney } from "@/features/almirah/describe";
 import { Composer } from "@/features/desk/composer";
 import { Feed } from "@/features/desk/feed";
+import { GetStarted } from "@/features/desk/get-started";
 import { Room } from "@/features/almirah/room";
 import { Today } from "@/features/almirah/today";
 import { getAlmirah } from "@/server/services/almirah";
@@ -62,6 +63,7 @@ export default async function HomePage({
               vaultHeader={vaultHeader}
               examples={examples.slice(0, 2)}
             />
+            <GetStarted {...view.setup} />
             <Today today={today} {...view.today} />
             {view.slips.length > 0 && (
               <div className="mt-5">
