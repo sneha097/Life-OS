@@ -1,99 +1,127 @@
 # LIFE OS
 
-Stop texting yourself. Write anything in one box, in English or Hinglish, and it goes to the right place in your almirah. Ask for it when you need it.
+**Stop texting yourself.** PNRs, passwords, bills, where you parked, who owes you: write it once in one box, in English or Hinglish, and LIFE OS puts it in the right place in your almirah. Ask for it when you need it.
+
+**Live:** https://your-real-address.vercel.app (try it without an account)
+
+![The front page: login, and a live trial below it](docs/screenshots/front.png)
+
+## What it does
 
 ```
-Parked at B2 pillar 14                   ->  shelf      "Where did I park?" finds the newest one
-PNR 4521890765, Mathura train on 20 Dec  ->  shelf      "PNR for 20 Dec" finds it by travel date
-wifi password is mango-42                ->  locker     encrypted before it leaves the device
-Dear diary, today was good               ->  diary      only you can read it
-Rent 12000 due on 1st every month        ->  bills      comes back each month, with reminders
-Lent Rahul 2000                          ->  money      an exact balance for each person
+Parked at B2 pillar 14                   ->  shelf     "Where did I park?" finds the newest one
+wifi password is mango-42                ->  locker    encrypted before it leaves the phone
+Rent 12000 due on 1st every month        ->  bills     comes back each month, with reminders
+Mummy ko 1000 dene hain                  ->  money     "You owe Mummy ₹1,000"
+Dinner 2400 with Rahul and Priya         ->  money     split 3 ways, ₹800 each
+Passport expires on 12 March 2028        ->  bills     reminded a month, a week and a day ahead
 ```
 
-It installs on a phone like any other app. On Android, share a WhatsApp message, ticket SMS or bill straight into it.
+- **One box for everything,** by typing, voice, camera or sharing from another app. A **Keep in** button shows where it will go, and lets you choose.
+- **Shelf** for notes and photos, found again by asking. Notes can be edited.
+- **Bills** with repeat bills, renewals, phone reminders at the exact time, and a morning summary.
+- **Money** with a balance for each person, bill splitting, WhatsApp reminders with your UPI ID, and spending by category each month.
+- **Locker and diary,** encrypted on the device, with private photos.
+- **Smart search** (optional): ask "when is my train?" and get an answer from your own notes, with the notes it came from.
+- **Works like an app:** installs on a phone, saves messages offline and sends them later, and logs in with Google.
 
-The front page runs the real reading rules in the browser, so anyone can try it without an account.
+![The almirah: the box on the left, everything put away on the right](docs/screenshots/home.png)
+
+![On a phone: choosing a place, spending by month, saving offline, and a locker photo](docs/screenshots/phone.png)
 
 ## How a message is handled
 
-1. **Check, in the browser.** Secrets and diary entries are stopped here and encrypted. Card numbers, OTPs and payment PINs are refused.
-2. **Save** everything else exactly as written. It can be deleted but never edited.
-3. **Read** it with tested rules. Only unclear messages about money go to the AI model.
-4. **Check the AI.** Every amount, name and date it quotes must really be in the message.
-5. **Put it away, or ask.** If something is missing, ask one question. If it isn't about money, remember it.
-
-## Locker and diary
-
+```mermaid
+flowchart LR
+  A[Message] --> B{Checked in the browser}
+  B -- password or diary --> C[Encrypted on the device<br/>locker or diary]
+  B -- card number or OTP --> X[Refused]
+  B -- everything else --> D[Saved exactly as written]
+  D --> E{Tested rules}
+  E -- understood --> G[Put away, or one question]
+  E -- unclear money --> F[Gemini copies words out]
+  F --> H{Every amount, name and date<br/>really in the message?}
+  H -- yes --> G
+  H -- no --> I[Kept as a note]
 ```
-passphrase --PBKDF2, 600,000 rounds--> wrapping key --unlocks--> data key --AES-GCM--> entries
-```
 
-- The server stores only scrambled text and a locked copy of the data key.
-- Each entry is tied to its own id, so entries can't be swapped or edited unnoticed.
-- The key stays in memory, and the locker closes after five quiet minutes, a minute away from the app, or a refresh.
-- A forgotten passphrase can't be recovered.
+1. **Rules first.** Most messages, Hinglish included, are read by tested rules in `src/core`, with no AI. The same rules run in the browser, so the box shows where a message will go while you type.
+2. **AI only when needed,** and kept honest. Gemini only copies words out of a message; code turns "2k" or "dedh hazaar" into paise, and SQL works out every balance. Anything the AI quotes that isn't in the message is dropped.
+3. **Mistakes are cheap.** Undo removes everything a message made. **Wrong place?** reads it again as a note, a reminder or money, and remembers what the rules got wrong.
 
-**Limits.** This has not had a security audit. The encryption code is delivered by the server, so someone who took over the server could change it. Use a dedicated password manager for bank logins.
+## Engineering choices
 
-## Money and reminders
+**Privacy by design**
 
-The AI only copies words out of a message. Code turns "2k" into paise, and SQL works out every balance, so a balance can't be invented.
+- Locker and diary entries, and their photos, are encrypted in the browser. The server stores only scrambled bytes.
 
-Money that hasn't moved yet counts too: "Mummy ko 1000 dene hain" is "you owe Mummy ₹1,000" until it's paid back. Documents that expire, such as a passport, are reminded a month, a week and a day ahead. Each morning at 8, people with notifications on get one summary of what's due that day.
+  ```
+  passphrase --PBKDF2, 600,000 rounds--> wrapping key --unlocks--> data key --AES-GCM--> entries and photos
+  ```
 
-A person's page can open WhatsApp with a polite "please pay me back" and the user's UPI ID. LIFE OS never sends it or touches the money: the user picks the chat and presses send.
+  Each entry is tied to its own id, so entries can't be swapped or changed unnoticed. The key stays in memory and locks after five quiet minutes, or a minute away from the app.
 
-Reminders wait in Postgres, because QStash's free plan holds a message for 7 days at most. A daily job hands over the ones that are close, and QStash delivers each at its exact time: as a phone notification, or by email if the user has none turned on. Finished bills are skipped at delivery.
+- Row-level security on every table: each query runs as the signed-in user. Uploaded files sit in a private folder per user, opened through one-minute links.
+- Notes are sent to an AI only for Smart search, which is off until turned on. Turning it off deletes every vector.
 
-## Asking
+**Search by meaning (RAG)**
 
-"Where did I park?" first searches by words, with tested ranking and no AI. People who turn on **Smart search** in Account also get search by meaning:
-
-1. Each shelf, bill and money note gets a vector from Gemini, stored with pgvector. Locker and diary entries never leave the device unencrypted, so they're never searched.
+1. Each note gets a 768-number vector from Gemini, stored in Postgres with pgvector.
 2. A question is matched by words and by meaning, and the two lists are merged with reciprocal rank fusion.
 3. Gemini reads the best eight notes and writes a short answer, naming the notes it used.
-4. The answer is shown only if every note it names was one it was given. Otherwise the word matches stand alone.
+4. The answer is shown only if every note it names was one it was given.
 
-Turning Smart search off deletes every vector.
+**Reminders on a free plan**
 
-## More everyday things
+QStash's free plan holds a message for 7 days at most, so reminders wait in Postgres. A daily job hands over the ones that are close, and QStash delivers each at its exact time, as a phone notification or an email.
 
-- **Edit a note.** The message as first written stays as the record; the note shows, and is searched by, its new words.
-- **Split a bill.** "Dinner 2400 with Rahul and Priya" saves your share as spending and what each person owes. Paise that don't divide stay with you.
-- **Spending by month.** Each expense gets a category from its words (food, groceries, travel and so on), with a comparison to the month before.
-- **Private photos.** A locker or diary photo is encrypted on the device with the same key as the entry, then stored as opaque bytes in a separate bucket. The server can't open it.
-- **Offline.** A message written without internet waits in the browser and is sent, in order, when the connection comes back.
+**Cost control**
 
-## Fixing mistakes
+Each person has a daily AI limit, counted on the server in a table users can't read or change. Past it, LIFE OS falls back to its rules, so nothing is lost.
 
-**Wrong place?** under a reply undoes what was made and reads the message again as a note, a reminder or money, asking for anything missing. The draft keeps `movedFrom`, so each correction is a sentence the rules can learn from.
+## Tech stack
 
-## On the phone
+| Part       | Used                                                                      |
+| ---------- | ------------------------------------------------------------------------- |
+| App        | Next.js 16 (App Router, server actions), React 19, TypeScript, Tailwind 4 |
+| Data       | Supabase: Postgres with row-level security, Auth, Storage; Drizzle ORM    |
+| AI         | Gemini through the Vercel AI SDK; pgvector for Smart search               |
+| On a phone | Installable app, service worker, Web Push, share target, Web Speech API   |
+| Background | Upstash QStash for exact-time reminders, Vercel Cron, Resend for email    |
+| Security   | Web Crypto (PBKDF2, AES-GCM), Google Identity Services with a nonce       |
 
-`public/sw.js` runs in the background and does three things: shows a page when there's no internet, receives shared items, and shows notifications. Shared items wait on the device until the app has checked them, because one could be a password. Private pages are never stored offline.
+## Run it yourself
 
-## Structure
+```bash
+git clone https://github.com/sneha097/Life-OS.git
+cd Life-OS
+npm install
+cp .env.example .env.local   # then fill in your Supabase and other keys
+npm run db:migrate
+npm run dev
+```
 
-| Folder           | What lives there                                               |
-| ---------------- | -------------------------------------------------------------- |
-| `src/core`       | Pure logic, no I/O. Runs in the browser, the server and tests. |
-| `src/server`     | Database, login, AI and services. Never sent to the browser.   |
-| `src/features`   | Screens and server actions, grouped by feature.                |
-| `src/app`        | Routes only.                                                   |
-| `tests`, `evals` | Unit, database and security tests, and the golden message set. |
+| Command               | What it does                                 |
+| --------------------- | -------------------------------------------- |
+| `npm run dev`         | Start the app at http://localhost:3000       |
+| `npm run build`       | Build for production                         |
+| `npm run check`       | Format, lint, types and checks               |
+| `npm run push:keys`   | Make the two keys for phone notifications    |
+| `npm run db:generate` | Create a migration after changing the schema |
+| `npm run db:migrate`  | Apply migrations to Supabase                 |
 
-## Commands
+## Project structure
 
-| Command                | What it does                                    |
-| ---------------------- | ----------------------------------------------- |
-| `npm run dev`          | Start the app at http://localhost:3000          |
-| `npm test`             | All tests. Needs no accounts or Docker.         |
-| `npm run eval`         | Golden set with rules only                      |
-| `npm run eval -- --ai` | Golden set with the AI model (needs an API key) |
-| `npm run check`        | Everything CI runs, except the build            |
-| `npm run push:keys`    | Make the two keys for phone notifications       |
-| `npm run db:generate`  | Create a migration after changing the schema    |
-| `npm run db:migrate`   | Apply migrations to Supabase                    |
+| Folder         | What lives there                                             |
+| -------------- | ------------------------------------------------------------ |
+| `src/core`     | Pure logic, no I/O. Runs in the browser and on the server.   |
+| `src/server`   | Database, login, AI and services. Never sent to the browser. |
+| `src/features` | Screens and server actions, grouped by feature.              |
+| `src/app`      | Routes only.                                                 |
+| `drizzle`      | Database migrations, including the access rules.             |
 
-Copy `.env.example` to `.env.local` and fill it in before the first run.
+## Limits
+
+LIFE OS hasn't had a security audit. Its encryption code is delivered by the server, so someone who took over the server could change it. Use a dedicated password manager for bank logins.
+
+See the [privacy page](https://your-real-address.vercel.app/privacy) and [terms](https://your-real-address.vercel.app/terms).
