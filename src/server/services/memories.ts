@@ -13,11 +13,12 @@ import {
 
 import { dateInTimeZone, type IsoDate } from "@/core/dates";
 import { type Memory, recall, searchTerms } from "@/core/memory/recall";
-import type { Transaction } from "@/server/db/as-user";
-import { extractions, inputs } from "@/server/db/schema";
+import { asUser, type Transaction } from "@/server/db/as-user";
+import { extractions, inputs, noteVectors } from "@/server/db/schema";
 import type { ServiceContext } from "./context";
 
 const intent = sql<string>`${extractions.draft} ->> 'intent'`;
+const notePurpose = sql<string>`${extractions.draft} ->> 'purpose'`;
 const MAX_CANDIDATES = 200;
 const SHELF_SIZE = 200;
 
@@ -39,10 +40,12 @@ export async function findMemories(
   question: string,
   today: IsoDate,
 ): Promise<Memory[]> {
+  // An edited note is found by its new words as well as what was first written.
   const anyTerm = or(
-    ...searchTerms(question).map((term) =>
-      ilike(inputs.rawText, `%${term.replace(/[\\%_]/g, "\\$&")}%`),
-    ),
+    ...searchTerms(question).flatMap((term) => {
+      const pattern = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+      return [ilike(inputs.rawText, pattern), ilike(notePurpose, pattern)];
+    }),
   );
   const candidates = await load(
     tx,
@@ -89,4 +92,38 @@ async function load(
     savedOn: dateInTimeZone(receivedAt, timeZone),
     photoId: filePath && draft.fileType?.startsWith("image/") ? id : null,
   }));
+}
+
+/**
+ * Changes a shelf note's words. The message as first written stays, as the
+ * record of what happened; the note shows and is searched by the new words.
+ * Returns false if it isn't a shelf note any more.
+ */
+export async function editNote(
+  context: ServiceContext,
+  inputId: string,
+  text: string,
+): Promise<boolean> {
+  return asUser(context.db, context.userId, async (tx) => {
+    const [row] = await tx
+      .select({ id: extractions.id, draft: extractions.draft })
+      .from(extractions)
+      .where(
+        and(
+          eq(extractions.inputId, inputId),
+          eq(intent, "remember"),
+          ne(extractions.status, "undone"),
+        ),
+      )
+      .for("update");
+    if (!row) return false;
+
+    await tx
+      .update(extractions)
+      .set({ draft: { ...row.draft, purpose: text } })
+      .where(eq(extractions.id, row.id));
+    // Its meaning changed, so Smart search makes a new vector.
+    await tx.delete(noteVectors).where(eq(noteVectors.inputId, inputId));
+    return true;
+  });
 }
