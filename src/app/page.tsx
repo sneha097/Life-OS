@@ -47,6 +47,15 @@ export default function FrontPage() {
           </p>
         </TryIt>
       </section>
+
+      <footer className="mt-16 flex flex-wrap gap-6 border-t-2 border-dashed border-ink/20 pt-4 text-muted">
+        <a href="/privacy" className="underline underline-offset-4">
+          Privacy
+        </a>
+        <a href="/terms" className="underline underline-offset-4">
+          Terms
+        </a>
+      </footer>
     </main>
   );
 }

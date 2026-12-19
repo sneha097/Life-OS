@@ -10,6 +10,8 @@ const PUBLIC_PATHS = [
   "/auth/callback",
   "/auth/recover",
   "/forgot-password",
+  "/privacy",
+  "/terms",
   "/share",
   "/api/reminders",
   "/api/cron/reminders",

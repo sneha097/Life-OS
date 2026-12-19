@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { Button } from "@/components/button";
 import { Icon, type IconName } from "@/components/icon";
 import { Slip } from "@/components/slip";
@@ -62,6 +64,17 @@ export function LoginCard({
           google={google}
           initialState={{ email: "", error }}
         />
+        <p className="mt-4 text-sm text-muted">
+          By continuing, you agree to the{" "}
+          <Link href="/terms" className="underline underline-offset-4">
+            terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="underline underline-offset-4">
+            privacy
+          </Link>{" "}
+          policy.
+        </p>
       </div>
     </Slip>
   );
