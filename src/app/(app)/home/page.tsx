@@ -16,7 +16,14 @@ export const metadata: Metadata = { title: "Almirah" };
 /** Reading a photo of a bill can take a while. */
 export const maxDuration = 60;
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ write?: string | string[] }>;
+}) {
+  // "?write=" fills the box, as a person's page does to settle up.
+  const { write } = await searchParams;
+  const initialText = typeof write === "string" ? write.slice(0, 1000) : "";
   const context = await getServiceContext();
   const user = await requireUser();
   const view = await getAlmirah(context);
@@ -51,6 +58,7 @@ export default async function HomePage() {
               What should I keep for you?
             </h1>
             <Composer
+              initialText={initialText}
               vaultHeader={vaultHeader}
               examples={examples.slice(0, 2)}
             />

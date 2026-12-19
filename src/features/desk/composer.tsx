@@ -34,16 +34,19 @@ type Private = { place: "locker" | "diary"; words: string };
 
 /** The box on the home screen, and whatever it needs to ask. */
 export function Composer({
+  initialText = "",
   vaultHeader,
   examples,
 }: {
+  /** Filled in for the user to check and send, never sent by itself. */
+  initialText?: string;
   vaultHeader: VaultHeader | null;
   /** Tapping one fills the box with `text`, so they see how to write it. */
   examples: { label: string; text: string }[];
 }) {
   const router = useRouter();
   const { setSearch } = useVault();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText);
   const [sending, setSending] = useState<string | null>(null);
   const [isPrivate, setIsPrivate] = useState<Private | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -115,6 +118,10 @@ export function Composer({
   useEffect(() => {
     void takeSharedItems().then(receive);
   }, []);
+  // Clear "?write=" from the address, so a refresh doesn't fill it again.
+  useEffect(() => {
+    if (initialText) router.replace("/home", { scroll: false });
+  }, [initialText, router]);
 
   /** Nothing private flies across the screen, only a closed envelope. */
   function keptPrivately(place: Place) {
@@ -129,6 +136,7 @@ export function Composer({
         onChange={setText}
         onSubmit={() => submit(text)}
         isBusy={isPending}
+        autoFocus={Boolean(initialText)}
       />
 
       {error && (
