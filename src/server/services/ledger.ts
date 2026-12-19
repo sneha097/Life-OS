@@ -1,7 +1,8 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 
 import type { IsoDate } from "@/core/dates";
+import type { Expense } from "@/core/spending";
 import type { Direction, TransactionKind } from "@/core/movements";
 import type { Transaction } from "@/server/db/as-user";
 import { entities, inputs, transactions } from "@/server/db/schema";
@@ -154,4 +155,35 @@ export async function getSpending(
 
 function sumPaise(value: SQL) {
   return sql<number>`coalesce(sum(${value}), 0)::bigint`.mapWith(Number);
+}
+
+/** Every expense in a month, "YYYY-MM", in the words it was written with. */
+export async function listMonthExpenses(
+  tx: Transaction,
+  month: string,
+): Promise<Expense[]> {
+  const from = `${month}-01`;
+  const [year, number] = month.split("-").map(Number);
+  const to = new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 10);
+  const rows = await tx
+    .select({
+      purpose: transactions.purpose,
+      sourceText: inputs.rawText,
+      amountPaise: transactions.amountPaise,
+    })
+    .from(transactions)
+    .innerJoin(inputs, eq(inputs.id, transactions.sourceInputId))
+    .where(
+      and(
+        eq(transactions.kind, "expense"),
+        gte(transactions.occurredOn, from),
+        lt(transactions.occurredOn, to),
+      ),
+    );
+  return rows.map(({ purpose, sourceText, amountPaise }) => ({
+    label: purpose ?? sourceText,
+    // The words the user wrote say the most about where it went.
+    text: [purpose, sourceText].filter(Boolean).join(" "),
+    amountPaise,
+  }));
 }
