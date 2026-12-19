@@ -7,7 +7,7 @@ import { inputs } from "@/server/db/schema";
 import { createFileLink } from "@/server/files/storage";
 import { getServiceContext } from "@/server/services/context";
 
-/** Opens an uploaded bill through a link that expires after a minute. */
+/** Opens an uploaded bill or photo through a link that expires after a minute. */
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },

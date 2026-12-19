@@ -20,7 +20,7 @@ import { DiaryForm } from "@/features/vault/diary";
 import { SecretForm } from "@/features/vault/secret-form";
 import { VaultGate } from "@/features/vault/vault-gate";
 import { useVault } from "@/features/vault/vault-provider";
-import { sendMessage, uploadBill } from "./actions";
+import { addPhoto, sendMessage } from "./actions";
 import { MAX_LENGTH, MessageBox } from "./message-box";
 import { takeSharedItems } from "./shared-items";
 import { shrinkPhoto } from "./shrink-photo";
@@ -29,6 +29,16 @@ const OFFLINE = "That didn't send. Check your connection and try again.";
 const REFUSED =
   "Please don't keep card numbers, CVVs, OTPs or payment PINs here. If someone got into your account, they could use them.";
 const QUESTIONS = ["What's due?", "Who owes me?", "What am I forgetting?"];
+const TEXT_PLACES = ["shelf", "bills", "money", "locker", "diary"] as const;
+/** Photos can't be sealed on the device yet, so not the locker or diary. */
+const PHOTO_PLACES = ["shelf", "bills"] as const;
+const BILL_WORDS = /\b(bill|invoice|receipt|due|challan|recharge)\b/i;
+
+interface Attachment {
+  file: File;
+  /** A preview of a photo. Null for a PDF. */
+  url: string | null;
+}
 
 type Private = { place: "locker" | "diary"; words: string };
 
@@ -49,26 +59,41 @@ export function Composer({
   const [text, setText] = useState(initialText);
   const [sending, setSending] = useState<string | null>(null);
   const [isPrivate, setIsPrivate] = useState<Private | null>(null);
+  const [chosen, setChosen] = useState<Place | null>(null);
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const boxRef = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
+  const guess = attachment
+    ? guessPhotoPlace(attachment.file, text)
+    : text.trim()
+      ? readMessage(text, new Date()).place
+      : null;
 
   function submit(message: string) {
     const words = message.trim();
-    if (!words || isPending) return;
+    if (isPending) return;
+    if (attachment) return sendPhoto(words);
+    if (!words) return;
     setError(null);
 
     const { sensitivity, place } = readMessage(words, new Date());
+    if (sensitivity === "never") return setError(REFUSED);
+    // A password goes to the locker even if another place was picked.
+    const where = sensitivity === "secret" ? "locker" : chosen;
+    if (where === "locker" || where === "diary") {
+      setText("");
+      setChosen(null);
+      return setIsPrivate({ place: where, words });
+    }
+    if (where) return send(words, where, false, where);
+
     switch (sensitivity) {
-      case "never":
-        return setError(REFUSED);
       case "find":
         setSearch(searchWords(words).join(" "));
         return router.push("/locker");
-      case "secret":
-        setText("");
-        return setIsPrivate({ place: "locker", words });
       case "diary":
         setText("");
         return setIsPrivate({ place: "diary", words });
@@ -77,12 +102,18 @@ export function Composer({
     }
   }
 
-  function send(words: string, place: Place | null, isPlainNote = false) {
+  function send(
+    words: string,
+    place: Place | null,
+    isPlainNote = false,
+    picked: Place | null = null,
+  ) {
     setText("");
+    setChosen(null);
     setIsPrivate(null);
     setSending(words);
     startTransition(async () => {
-      const problem = await sendMessage(words, isPlainNote).catch(
+      const problem = await sendMessage(words, isPlainNote, picked).catch(
         () => OFFLINE,
       );
       if (problem) {
@@ -94,10 +125,32 @@ export function Composer({
     });
   }
 
-  function upload(file: File | undefined) {
-    if (!file || isPending) return;
+  /** Holds a photo in the box, so the user can add words and pick a place. */
+  function attach(file: File | undefined) {
+    if (!file) return;
     setError(null);
-    setSending(file.name);
+    setChosen(null);
+    setAttachment((old) => {
+      if (old?.url) URL.revokeObjectURL(old.url);
+      return {
+        file,
+        url: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
+      };
+    });
+  }
+
+  function detach() {
+    if (attachment?.url) URL.revokeObjectURL(attachment.url);
+    setAttachment(null);
+    setChosen(null);
+  }
+
+  function sendPhoto(caption: string) {
+    if (!attachment) return;
+    const { file } = attachment;
+    const place = chosen === "bills" || chosen === "shelf" ? chosen : guess;
+    setError(null);
+    setSending(caption || file.name);
     startTransition(async () => {
       const small = await shrinkPhoto(file).catch(() => null);
       if (!small) {
@@ -105,13 +158,21 @@ export function Composer({
       }
       const formData = new FormData();
       formData.set("file", small);
-      setError(await uploadBill(formData).catch(() => OFFLINE));
+      formData.set("caption", caption);
+      formData.set("place", place ?? "shelf");
+      const problem = await addPhoto(formData).catch(() => OFFLINE);
+      setError(problem);
+      if (!problem) {
+        setText("");
+        detach();
+        flyTo(place ?? "shelf", caption || "Photo", boxRef.current);
+      }
     });
   }
 
   const receive = useEffectEvent(
     ({ text: words, file }: Awaited<ReturnType<typeof takeSharedItems>>) => {
-      if (file) upload(file);
+      if (file) attach(file);
       else if (words) setText(words.slice(0, MAX_LENGTH)); // they check it first
     },
   );
@@ -137,6 +198,38 @@ export function Composer({
         onSubmit={() => submit(text)}
         isBusy={isPending}
         autoFocus={Boolean(initialText)}
+        placeholder={attachment ? "Add a note about it (optional)" : undefined}
+        attachment={
+          attachment && (
+            <div className="mb-2 flex items-center gap-3 border-b-2 border-dashed border-rule px-2 pb-3">
+              {attachment.url ? (
+                // A local preview: it hasn't been uploaded yet.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={attachment.url}
+                  alt="The photo you picked"
+                  className="size-16 rounded-sm object-cover"
+                />
+              ) : (
+                <span className="grid size-16 place-items-center rounded-sm bg-ink/10 font-bold">
+                  PDF
+                </span>
+              )}
+              <p className="min-w-0 flex-1 truncate text-muted">
+                {attachment.file.name}
+              </p>
+              <Button variant="quiet" onClick={detach} disabled={isPending}>
+                Remove
+              </Button>
+            </div>
+          )
+        }
+        placeChoice={{
+          value: chosen,
+          options: attachment ? PHOTO_PLACES : TEXT_PLACES,
+          onChange: setChosen,
+          guess,
+        }}
       />
 
       {error && (
@@ -146,22 +239,41 @@ export function Composer({
       )}
 
       <div className="flex flex-wrap gap-2">
+        {/* On a phone, "capture" opens the camera. On a laptop, a file picker. */}
         <input
-          ref={fileRef}
+          ref={cameraRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(event) => {
+            attach(event.target.files?.[0]);
+            event.target.value = ""; // so the same file can be chosen again
+          }}
+        />
+        <input
+          ref={galleryRef}
           type="file"
           accept="image/*,application/pdf"
           className="hidden"
           onChange={(event) => {
-            upload(event.target.files?.[0]);
-            event.target.value = ""; // so the same file can be chosen again
+            attach(event.target.files?.[0]);
+            event.target.value = "";
           }}
         />
         <Button
           variant="secondary"
           disabled={isPending}
-          onClick={() => fileRef.current?.click()}
+          onClick={() => cameraRef.current?.click()}
         >
-          Add a bill photo or PDF
+          Take a photo
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={isPending}
+          onClick={() => galleryRef.current?.click()}
+        >
+          Photo or PDF
         </Button>
         {QUESTIONS.map((question) => (
           <Button
@@ -245,4 +357,14 @@ export function Composer({
       )}
     </div>
   );
+}
+
+/** A PDF or a photo of a bill goes to Bills. Anything else, the shelf. */
+function guessPhotoPlace(file: File, caption: string): "shelf" | "bills" {
+  if (file.type === "application/pdf") return "bills";
+  const words = caption.trim();
+  return words &&
+    (BILL_WORDS.test(words) || readMessage(words, new Date()).place === "bills")
+    ? "bills"
+    : "shelf";
 }

@@ -45,9 +45,16 @@ export type ActionError = string | null;
  * `isPlainNote` means the user saw our warning and said it isn't a secret. Card
  * numbers and payment PINs are refused either way.
  */
+const chosenSchema = z.enum(inbox.MOVE_TARGETS).nullable();
+
+/**
+ * Saves a message. `chosen` is the place the user picked while writing; when
+ * it's null, LIFE OS decides.
+ */
 export async function sendMessage(
   text: string,
   isPlainNote = false,
+  chosen: string | null = null,
 ): Promise<ActionError> {
   const context = await getServiceContext();
   const message = messageSchema.safeParse(text);
@@ -63,6 +70,7 @@ export async function sendMessage(
     context,
     message.data,
     getAiExtractor(),
+    chosenSchema.parse(chosen),
   );
   if (sent.intent === "recall") await askSmartly(context, sent.inputId);
   finish(context);
@@ -125,35 +133,65 @@ export async function forget(inputId: string): Promise<void> {
   finish(context);
 }
 
-export async function uploadBill(formData: FormData): Promise<ActionError> {
+const photoPlaceSchema = z.enum(["shelf", "bills"]);
+const captionSchema = z.string().trim().max(500);
+
+/**
+ * A photo or PDF, with an optional caption. On the shelf it's kept as a note
+ * with a picture. In Bills, the AI reads the bill for the user to check.
+ */
+export async function addPhoto(formData: FormData): Promise<ActionError> {
   const context = await getServiceContext();
   const file = formData.get("file");
-  if (!(file instanceof File)) return "Choose a photo or PDF of the bill.";
+  if (!(file instanceof File)) return "Choose a photo or PDF.";
   if (file.size > MAX_FILE_BYTES) {
     return "That file is over 4 MB. Try a photo, or a smaller PDF.";
   }
+  const place = photoPlaceSchema.safeParse(formData.get("place"));
+  const caption = captionSchema.safeParse(formData.get("caption") ?? "");
+  if (!place.success || !caption.success) return "Write a shorter note.";
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = detectFileType(bytes);
-  if (!type) return "I can read photos (JPG, PNG, WebP) and PDFs.";
+  if (!type) return "I can keep photos (JPG, PNG, WebP) and PDFs.";
 
   const inputId = crypto.randomUUID();
-  const today = dateInTimeZone(context.now, context.timeZone);
-  // Storing and reading don't depend on each other, so do both at once.
-  const [path, details] = await Promise.all([
-    saveFile(context.userId, inputId, bytes, type),
-    readBill(bytes, type, today, getAiBillReader()),
-  ]);
-
-  try {
-    const name = file.name.slice(0, 120) || "Bill";
-    await inbox.addBillFile(context, { inputId, name, path }, details);
-  } catch (error) {
-    await removeFiles([path]); // don't leave a file that no record points to
-    throw error;
+  const words = caption.data;
+  if (place.data === "shelf") {
+    const path = await saveFile(context.userId, inputId, bytes, type);
+    const fallback = type === "application/pdf" ? "PDF" : "Photo";
+    await keepOrRemove(path, () =>
+      inbox.addPhotoNote(context, {
+        inputId,
+        caption: words || fallback,
+        path,
+        type,
+      }),
+    );
+  } else {
+    const today = dateInTimeZone(context.now, context.timeZone);
+    // Storing and reading don't depend on each other, so do both at once.
+    const [path, details] = await Promise.all([
+      saveFile(context.userId, inputId, bytes, type),
+      readBill(bytes, type, today, getAiBillReader()),
+    ]);
+    const name = words || file.name.slice(0, 120) || "Bill";
+    await keepOrRemove(path, () =>
+      inbox.addBillFile(context, { inputId, name, path, type }, details),
+    );
   }
   finish(context);
   return null;
+}
+
+/** Doesn't leave a file in storage that no record points to. */
+async function keepOrRemove(path: string, save: () => Promise<void>) {
+  try {
+    await save();
+  } catch (error) {
+    await removeFiles([path]);
+    throw error;
+  }
 }
 
 export async function saveBill(

@@ -1,12 +1,13 @@
 import Link from "next/link";
 
+import { Photo } from "@/components/photo";
 import type { Place } from "@/core/memory/place";
 import { Dial, FoldedClothes } from "./drawings";
 import { OpeningDoors, OpeningLink } from "./opening";
 
 export interface AlmirahContents {
-  /** The newest notes, in the user's words. */
-  notes: string[];
+  /** The newest notes, in the user's words. A photo shows as a polaroid. */
+  notes: { text: string; photoId: string | null }[];
   noteCount: number;
   /** A line peeking out of each drawer, such as "Rent, in 15 days". */
   bills: string | null;
@@ -54,12 +55,23 @@ export function Almirah({ contents, canOpen }: AlmirahProps) {
             <Compartment place="shelf" canOpen={canOpen} className="block">
               <div className="flex min-h-44 items-end gap-3 overflow-hidden px-4 pt-6">
                 {notes.slice(0, NOTES_SHOWN).map((note, index) => (
-                  <p
-                    key={`${index}-${note}`}
-                    className={`line-clamp-4 w-32 shrink-0 bg-paper px-3 pt-3 pb-2 font-hand leading-snug break-words text-ink ${TILTS[index]} ${index >= NOTES_WHEN_NARROW ? "hidden @xl:block" : ""}`}
+                  <div
+                    key={`${index}-${note.text}`}
+                    className={`w-32 shrink-0 bg-paper px-3 pt-3 pb-2 font-hand leading-snug break-words text-ink ${TILTS[index]} ${index >= NOTES_WHEN_NARROW ? "hidden @xl:block" : ""}`}
                   >
-                    {note}
-                  </p>
+                    {note.photoId && (
+                      <Photo
+                        inputId={note.photoId}
+                        alt=""
+                        className="mb-1.5 aspect-square w-full"
+                      />
+                    )}
+                    <p
+                      className={note.photoId ? "line-clamp-2" : "line-clamp-4"}
+                    >
+                      {note.text}
+                    </p>
+                  </div>
                 ))}
                 {notes.length === 0 &&
                   SHELF_HINTS.map((hint, index) => (

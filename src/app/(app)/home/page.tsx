@@ -74,7 +74,10 @@ export default async function HomePage({
           <Almirah
             canOpen
             contents={{
-              notes: shelf.slice(0, 4).map((memory) => memory.text),
+              notes: shelf.slice(0, 4).map(({ text, photoId }) => ({
+                text,
+                photoId: photoId ?? null,
+              })),
               noteCount: shelf.length,
               bills: describeBills(dues, today),
               money: describeMoney(balances, spentThisMonthPaise),

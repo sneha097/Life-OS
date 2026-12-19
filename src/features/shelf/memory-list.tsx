@@ -1,4 +1,5 @@
 import { CopyButton } from "@/components/copy-button";
+import { Photo } from "@/components/photo";
 import { formatDate } from "@/core/dates";
 import { findCopyable, type Memory } from "@/core/memory/recall";
 import { ForgetButton } from "@/features/desk/forget-button";
@@ -19,6 +20,13 @@ export function MemoryList({
             key={memory.id}
             className="flex flex-wrap items-center gap-x-4 py-2.5 first:pt-0 last:pb-0"
           >
+            {memory.photoId && (
+              <Photo
+                inputId={memory.photoId}
+                alt={memory.text}
+                className="size-20 shrink-0 rounded-sm"
+              />
+            )}
             <div className="min-w-48 flex-1">
               <p className="text-lg break-words whitespace-pre-wrap">
                 {memory.text}

@@ -80,7 +80,7 @@ export function ReplyCard({ item, today }: { item: FeedItem; today: IsoDate }) {
             <p>It&apos;s on your shelf. Ask for it any time.</p>
             <ForgetButton inputId={inputId} />
           </div>
-          <MoveMenu inputId={inputId} current="shelf" />
+          {!item.isFile && <MoveMenu inputId={inputId} current="shelf" />}
         </>
       );
     case "recalled":

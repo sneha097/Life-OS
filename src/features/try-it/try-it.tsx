@@ -96,7 +96,9 @@ export function TryIt({ children }: { children: React.ReactNode }) {
         <Almirah
           canOpen={false}
           contents={{
-            notes: demo.notes.map((note) => note.text).slice(0, 4),
+            notes: demo.notes
+              .slice(0, 4)
+              .map((note) => ({ text: note.text, photoId: null })),
             noteCount: demo.notes.length,
             bills: describeBills(demo.bills, today),
             money: describeMoney(demo.balances, demo.spentPaise),

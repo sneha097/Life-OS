@@ -1,3 +1,4 @@
+import { Photo } from "@/components/photo";
 import { Slip } from "@/components/slip";
 import type { IsoDate } from "@/core/dates";
 import type { FeedItem } from "@/server/services/feed";
@@ -9,6 +10,13 @@ export function Feed({ items, today }: { items: FeedItem[]; today: IsoDate }) {
       {items.map((item) => (
         <li key={item.inputId}>
           <Slip words={item.text}>
+            {item.photoId && (
+              <Photo
+                inputId={item.photoId}
+                alt={item.text}
+                className="mb-3 max-h-80 w-full rounded-sm"
+              />
+            )}
             <ReplyCard item={item} today={today} />
           </Slip>
         </li>
