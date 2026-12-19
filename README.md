@@ -57,6 +57,14 @@ Reminders wait in Postgres, because QStash's free plan holds a message for 7 day
 
 Turning Smart search off deletes every vector.
 
+## More everyday things
+
+- **Edit a note.** The message as first written stays as the record; the note shows, and is searched by, its new words.
+- **Split a bill.** "Dinner 2400 with Rahul and Priya" saves your share as spending and what each person owes. Paise that don't divide stay with you.
+- **Spending by month.** Each expense gets a category from its words (food, groceries, travel and so on), with a comparison to the month before.
+- **Private photos.** A locker or diary photo is encrypted on the device with the same key as the entry, then stored as opaque bytes in a separate bucket. The server can't open it.
+- **Offline.** A message written without internet waits in the browser and is sent, in order, when the connection comes back.
+
 ## Fixing mistakes
 
 **Wrong place?** under a reply undoes what was made and reads the message again as a note, a reminder or money, asking for anything missing. The draft keeps `movedFrom`, so each correction is a sentence the rules can learn from.

@@ -6,6 +6,7 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  useSyncExternalStore,
   useTransition,
 } from "react";
 
@@ -22,6 +23,15 @@ import { SecretForm } from "@/features/vault/secret-form";
 import { VaultGate } from "@/features/vault/vault-gate";
 import { useVault } from "@/features/vault/vault-provider";
 import { addPhoto, sendMessage } from "./actions";
+import {
+  addToOutbox,
+  countTry,
+  MAX_TRIES,
+  readOutbox,
+  removeFromOutbox,
+  serverOutbox,
+  subscribeOutbox,
+} from "./outbox";
 import { MAX_LENGTH, MessageBox } from "./message-box";
 import { takeSharedItems } from "./shared-items";
 import { shrinkPhoto } from "./shrink-photo";
@@ -31,8 +41,8 @@ const REFUSED =
   "Please don't keep card numbers, CVVs, OTPs or payment PINs here. If someone got into your account, they could use them.";
 const QUESTIONS = ["What's due?", "Who owes me?", "What am I forgetting?"];
 const TEXT_PLACES = ["shelf", "bills", "money", "locker", "diary"] as const;
-/** Photos can't be sealed on the device yet, so not the locker or diary. */
-const PHOTO_PLACES = ["shelf", "bills"] as const;
+/** In the locker or diary, a photo is encrypted on this device first. */
+const PHOTO_PLACES = ["shelf", "bills", "locker", "diary"] as const;
 const BILL_WORDS = /\b(bill|invoice|receipt|due|challan|recharge)\b/i;
 
 interface Attachment {
@@ -41,7 +51,7 @@ interface Attachment {
   url: string | null;
 }
 
-type Private = { place: "locker" | "diary"; words: string };
+type Private = { place: "locker" | "diary"; words: string; photo?: File };
 
 /** The box on the home screen, and whatever it needs to ask. */
 export function Composer({
@@ -112,11 +122,20 @@ export function Composer({
     setText("");
     setChosen(null);
     setIsPrivate(null);
+    const keepForLater = () => {
+      addToOutbox({ text: words, chosen: picked, isPlainNote });
+      setError(null);
+    };
+    if (!navigator.onLine) return keepForLater();
     setSending(words);
     startTransition(async () => {
-      const problem = await sendMessage(words, isPlainNote, picked).catch(
-        () => OFFLINE,
-      );
+      let problem: string | null;
+      try {
+        problem = await sendMessage(words, isPlainNote, picked);
+      } catch {
+        // No connection, or it dropped on the way: wait and send it later.
+        return keepForLater();
+      }
       if (problem) {
         setError(problem);
         setText(words); // give the words back, so nothing is retyped
@@ -149,6 +168,12 @@ export function Composer({
   function sendPhoto(caption: string) {
     if (!attachment) return;
     const { file } = attachment;
+    if (chosen === "locker" || chosen === "diary") {
+      // Sealed on this device by the locker or diary form, never sent as it is.
+      setIsPrivate({ place: chosen, words: caption, photo: file });
+      setText("");
+      return detach();
+    }
     const place = chosen === "bills" || chosen === "shelf" ? chosen : guess;
     setError(null);
     setSending(caption || file.name);
@@ -180,6 +205,43 @@ export function Composer({
   useEffect(() => {
     void takeSharedItems().then(receive);
   }, []);
+  // Sends what was written offline, oldest first, once there's a connection.
+  const waiting = useSyncExternalStore(
+    subscribeOutbox,
+    readOutbox,
+    serverOutbox,
+  );
+  useEffect(() => {
+    let isSending = false;
+    async function sendWaiting() {
+      if (isSending || !navigator.onLine) return;
+      isSending = true;
+      for (const message of readOutbox()) {
+        try {
+          const problem = await sendMessage(
+            message.text,
+            message.isPlainNote,
+            message.chosen,
+          );
+          removeFromOutbox(message.id);
+          if (problem) setError(`“${message.text}” wasn't saved: ${problem}`);
+        } catch {
+          countTry(message.id);
+          if (message.tries + 1 >= MAX_TRIES) {
+            removeFromOutbox(message.id);
+            setText((current) => current || message.text);
+            setError(OFFLINE);
+          }
+          break; // still offline: keep the order, and try again later
+        }
+      }
+      isSending = false;
+    }
+    void sendWaiting();
+    window.addEventListener("online", sendWaiting);
+    return () => window.removeEventListener("online", sendWaiting);
+  }, []);
+
   // Clear "?write=" from the address, so a refresh doesn't fill it again.
   useEffect(() => {
     if (initialText) router.replace("/home", { scroll: false });
@@ -312,6 +374,27 @@ export function Composer({
         </p>
       )}
 
+      {waiting.length > 0 && (
+        <div role="status" className="space-y-3">
+          {waiting.map((message) => (
+            <Slip key={message.id} words={message.text}>
+              <div className="flex items-center justify-between gap-4">
+                <p className="text-muted">
+                  No internet. It&apos;s kept on this phone and will be sent
+                  when you&apos;re back online.
+                </p>
+                <Button
+                  variant="quiet"
+                  onClick={() => removeFromOutbox(message.id)}
+                >
+                  Remove
+                </Button>
+              </div>
+            </Slip>
+          ))}
+        </div>
+      )}
+
       {isPending && sending && (
         <div role="status">
           <Slip words={sending} isNew>
@@ -336,12 +419,18 @@ export function Composer({
                 isPrivate.place === "locker" ? (
                   <SecretForm
                     vaultKey={key}
-                    defaults={splitSecret(isPrivate.words)}
+                    defaultPhoto={isPrivate.photo}
+                    defaults={
+                      isPrivate.photo
+                        ? { name: isPrivate.words, secret: "" }
+                        : splitSecret(isPrivate.words)
+                    }
                     onSaved={() => keptPrivately("locker")}
                   />
                 ) : (
                   <DiaryForm
                     vaultKey={key}
+                    defaultPhoto={isPrivate.photo}
                     defaultText={isPrivate.words}
                     onSaved={() => keptPrivately("diary")}
                   />
@@ -351,7 +440,16 @@ export function Composer({
             <div className="flex flex-wrap gap-x-5 border-t-2 border-dashed border-rule pt-2">
               <Button
                 variant="quiet"
-                onClick={() => send(isPrivate.words, "shelf", true)}
+                onClick={() => {
+                  if (!isPrivate.photo) {
+                    return send(isPrivate.words, "shelf", true);
+                  }
+                  // Back to the box, set for the shelf, to check and send.
+                  attach(isPrivate.photo);
+                  setChosen("shelf");
+                  setText(isPrivate.words);
+                  setIsPrivate(null);
+                }}
               >
                 It&apos;s not private, put it on the shelf
               </Button>

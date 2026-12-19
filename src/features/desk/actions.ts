@@ -24,6 +24,7 @@ import {
   type ServiceContext,
 } from "@/server/services/context";
 import * as inbox from "@/server/services/inbox";
+import * as memories from "@/server/services/memories";
 import { getSettings } from "@/server/services/settings";
 import { askNotes, indexNotes } from "@/server/services/smart-search";
 
@@ -233,4 +234,27 @@ function finish(context: ServiceContext) {
       );
     }
   });
+}
+
+const noteSchema = z.string().trim().min(1).max(1000);
+
+/** Changes a shelf note's words. Secrets are refused, as when writing. */
+export async function editNote(
+  inputId: string,
+  text: string,
+): Promise<ActionError> {
+  const note = noteSchema.safeParse(text);
+  if (!note.success) return "Write between 1 and 1,000 characters.";
+  const sensitivity = checkSensitivity(note.data);
+  if (sensitivity === "never" || sensitivity === "secret") return TOO_SENSITIVE;
+
+  const context = await getServiceContext();
+  const isSaved = await memories.editNote(
+    context,
+    inputIdSchema.parse(inputId),
+    note.data,
+  );
+  if (!isSaved) return "That note isn't on your shelf any more.";
+  finish(context);
+  return null;
 }

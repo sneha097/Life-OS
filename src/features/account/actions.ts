@@ -7,7 +7,7 @@ import { z } from "zod";
 import { isUpiId } from "@/core/ask-back";
 
 import { createSupabaseClient } from "@/server/auth/supabase";
-import { removeFiles } from "@/server/files/storage";
+import { listSealed, removeFiles, removeSealed } from "@/server/files/storage";
 import { getPushSender, isPushService } from "@/server/push/send";
 import * as account from "@/server/services/account";
 import { getServiceContext } from "@/server/services/context";
@@ -67,6 +67,7 @@ export async function deleteMyAccount(): Promise<false> {
   try {
     // Files first: once the account is gone, nobody may remove them.
     await removeFiles(await account.listFilePaths(context));
+    await removeSealed(await listSealed(context.userId));
     await account.deleteAccount(context);
   } catch (error) {
     const reason = error instanceof Error ? error.name : "unknown error";
