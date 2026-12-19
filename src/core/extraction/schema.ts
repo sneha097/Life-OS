@@ -91,6 +91,10 @@ export const draftSchema = extractionSchema.extend({
   movedFrom: z.enum(INTENTS).nullish(),
   // Added in Phase 5: Smart search's short answer, from recalledIds alone.
   answer: z.string().nullish(),
+  // Added with photos: what was uploaded, so a photo can be shown as one.
+  fileType: z
+    .enum(["application/pdf", "image/jpeg", "image/png", "image/webp"])
+    .nullish(),
 });
 
 export type Draft = z.infer<typeof draftSchema>;

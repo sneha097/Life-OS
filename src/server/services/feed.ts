@@ -42,6 +42,8 @@ export interface FeedItem {
   text: string;
   receivedAt: Date;
   isFile: boolean;
+  /** Set for a saved photo, to show it with its caption. */
+  photoId: string | null;
   reply: Reply;
 }
 
@@ -71,6 +73,10 @@ export async function buildFeed(
     text: row.rawText,
     receivedAt: row.receivedAt,
     isFile: row.kind === "file",
+    photoId:
+      row.kind === "file" && row.draft?.fileType?.startsWith("image/")
+        ? row.id
+        : null,
     reply: buildReply(row, answers),
   }));
 }

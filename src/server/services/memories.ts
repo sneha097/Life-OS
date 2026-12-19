@@ -74,6 +74,7 @@ async function load(
       id: inputs.id,
       rawText: inputs.rawText,
       receivedAt: inputs.receivedAt,
+      filePath: inputs.filePath,
       draft: extractions.draft,
     })
     .from(inputs)
@@ -82,9 +83,10 @@ async function load(
     .orderBy(desc(inputs.receivedAt))
     .limit(limit);
 
-  return rows.map(({ id, rawText, receivedAt, draft }) => ({
+  return rows.map(({ id, rawText, receivedAt, filePath, draft }) => ({
     id,
     text: draft.intent === "remember" ? (draft.purpose ?? rawText) : rawText,
     savedOn: dateInTimeZone(receivedAt, timeZone),
+    photoId: filePath && draft.fileType?.startsWith("image/") ? id : null,
   }));
 }

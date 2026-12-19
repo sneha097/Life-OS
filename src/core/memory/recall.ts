@@ -11,6 +11,8 @@ export interface Memory {
   text: string;
   /** The user's date when they wrote it. */
   savedOn: IsoDate;
+  /** Set when the note is a photo with this caption. */
+  photoId?: string | null;
 }
 
 const STOP_WORDS = new Set(

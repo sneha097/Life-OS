@@ -132,7 +132,12 @@ it("saves an uploaded bill only after the user checks it", async () => {
   const inputId = crypto.randomUUID();
   await addBillFile(
     user,
-    { inputId, name: "bill.pdf", path: `${user.userId}/${inputId}` },
+    {
+      inputId,
+      name: "bill.pdf",
+      path: `${user.userId}/${inputId}`,
+      type: "application/pdf",
+    },
     { title: "Electricity bill", amountPaise: 185_050, dueOn: null },
   );
   expect((await getFeed(user)).at(-1)!.reply).toEqual({

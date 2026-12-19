@@ -12,6 +12,7 @@ import {
 } from "@/core/extraction/extract";
 import { type Draft, EMPTY_EXTRACTION } from "@/core/extraction/schema";
 import { findAmounts, formatPaise } from "@/core/money";
+import type { FileType } from "@/server/files/storage";
 import { MOVEMENTS } from "@/core/movements";
 import type { Question } from "@/core/resolution/question";
 import {
@@ -50,20 +51,28 @@ interface Outcome {
   question: Question | null;
 }
 
-/** Saves the message, works out what it means, then records it or asks. */
+/**
+ * Saves the message, works out what it means, then records it or asks. When
+ * the user chose a place while writing, that place wins and no AI is asked.
+ */
 export async function submitMessage(
   context: ServiceContext,
   text: string,
   askAi: AiExtractor | null,
+  chosen: MoveTarget | null = null,
 ): Promise<{ inputId: string; intent: Draft["intent"] }> {
   const { db, userId, now } = context;
   const input: Input = { id: crypto.randomUUID(), receivedAt: now };
   const saveInput = (tx: Transaction) =>
     tx.insert(inputs).values({ ...input, userId, rawText: text });
 
-  if (!askAi || !needsAi(text)) {
+  if (chosen || !askAi || !needsAi(text)) {
     // Nothing slow to wait for, so one transaction does everything.
-    const draft = readWithoutAi(text);
+    const read = readWithoutAi(text);
+    const draft =
+      chosen && placeOf(read.intent) !== chosen
+        ? movedDraft(text, read, chosen)
+        : read;
     await asUser(db, userId, async (tx) => {
       await saveInput(tx);
       await recordNew(tx, context, input, draft);
@@ -105,10 +114,45 @@ export async function answerQuestion(
   });
 }
 
+/**
+ * A photo kept on the shelf, such as an outfit to post later. Its caption is
+ * the note, so it can be found by asking.
+ */
+export async function addPhotoNote(
+  context: ServiceContext,
+  file: { inputId: string; caption: string; path: string; type: FileType },
+): Promise<void> {
+  const { db, userId, now } = context;
+  await asUser(db, userId, async (tx) => {
+    await tx.insert(inputs).values({
+      id: file.inputId,
+      userId,
+      kind: "file",
+      rawText: file.caption,
+      filePath: file.path,
+      receivedAt: now,
+    });
+    await tx.insert(extractions).values({
+      userId,
+      inputId: file.inputId,
+      status: "confirmed",
+      draft: {
+        ...EMPTY_EXTRACTION,
+        intent: "remember",
+        source: "rules",
+        personChoice: null,
+        occurredOn: null,
+        purpose: file.caption,
+        fileType: file.type,
+      },
+    });
+  });
+}
+
 /** Saves an uploaded bill with what we read, for the user to check. */
 export async function addBillFile(
   context: ServiceContext,
-  file: { inputId: string; name: string; path: string },
+  file: { inputId: string; name: string; path: string; type: FileType },
   details: BillDetails,
 ): Promise<void> {
   const { db, userId, now } = context;
@@ -138,6 +182,7 @@ export async function addBillFile(
             ? null
             : formatPaise(details.amountPaise),
         dueOn: details.dueOn,
+        fileType: file.type,
       },
       question: {
         field: "bill_details",
@@ -215,6 +260,20 @@ export async function moveInput(
       })
       .where(eq(extractions.id, row.id));
   });
+}
+
+/** Where a reading puts a message, if it's kept anywhere. */
+function placeOf(intent: Draft["intent"]): MoveTarget | null {
+  switch (intent) {
+    case "remember":
+      return "shelf";
+    case "add_due":
+      return "bills";
+    case "log_transaction":
+      return "money";
+    default:
+      return null;
+  }
 }
 
 function movedDraft(text: string, old: Draft, to: MoveTarget): Draft {
