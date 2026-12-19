@@ -6,6 +6,7 @@ import { DeleteAccount } from "@/features/account/delete-account";
 import { LogOutButton } from "@/features/account/log-out-button";
 import { Notifications } from "@/features/account/notifications";
 import { SettingSwitch } from "@/features/account/setting-switch";
+import { UpiForm } from "@/features/account/upi-form";
 import { InstallCard } from "@/features/app/install-card";
 import { requireUser } from "@/server/auth/session";
 import { asUser } from "@/server/db/as-user";
@@ -41,6 +42,14 @@ export default async function AccountPage() {
             isOn={settings.morningSummary}
           />
         </div>
+      </Section>
+
+      <Section title="Getting paid back">
+        <p className="mb-3">
+          When someone owes you, their page has a button that opens WhatsApp
+          with a polite reminder. Add your UPI ID to put it in the message.
+        </p>
+        <UpiForm upiId={settings.upiId} />
       </Section>
 
       {hasAi && (

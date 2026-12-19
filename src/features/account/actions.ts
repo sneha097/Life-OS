@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { isUpiId } from "@/core/ask-back";
+
 import { createSupabaseClient } from "@/server/auth/supabase";
 import { removeFiles } from "@/server/files/storage";
 import { getPushSender, isPushService } from "@/server/push/send";
@@ -79,6 +81,18 @@ export async function deleteMyAccount(): Promise<false> {
 const settingsSchema = z
   .object({ smartSearch: z.boolean(), morningSummary: z.boolean() })
   .partial();
+
+/** Saves the UPI ID for money reminders. Empty removes it. */
+export async function saveUpiId(value: string): Promise<string | null> {
+  const upiId = z.string().trim().max(320).parse(value).toLowerCase();
+  if (upiId && !isUpiId(upiId)) {
+    return "That doesn't look like a UPI ID. It's written like name@okaxis.";
+  }
+  const context = await getServiceContext();
+  await changeSettings(context, { upiId: upiId || null });
+  revalidatePath("/account");
+  return null;
+}
 
 /** Saves a choice from Account. Turning Smart search off deletes its vectors. */
 export async function changeSetting(
