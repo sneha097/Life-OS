@@ -8,12 +8,14 @@ import type { ServiceContext } from "./context";
 export interface Settings {
   smartSearch: boolean;
   morningSummary: boolean;
+  upiId: string | null;
 }
 
 /** Until someone changes a setting, they have no row and get these. */
 export const DEFAULT_SETTINGS: Settings = {
   smartSearch: false,
   morningSummary: true,
+  upiId: null,
 };
 
 export async function readSettings(tx: Transaction): Promise<Settings> {
@@ -21,6 +23,7 @@ export async function readSettings(tx: Transaction): Promise<Settings> {
     .select({
       smartSearch: settings.smartSearch,
       morningSummary: settings.morningSummary,
+      upiId: settings.upiId,
     })
     .from(settings);
   return row ?? DEFAULT_SETTINGS;

@@ -347,6 +347,8 @@ export const settings = pgTable(
     smartSearch: boolean().notNull().default(false),
     /** A notification each morning when something is due that day. */
     morningSummary: boolean().notNull().default(true),
+    /** Put in WhatsApp reminders, so a friend can pay back in one step. */
+    upiId: text(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   () => [ownRowsOnly("settings")],
