@@ -78,6 +78,7 @@ describe("Smart search", () => {
     expect(await getSettings(user)).toEqual({
       smartSearch: false,
       morningSummary: true,
+      upiId: null,
     });
     await changeSettings(user, { smartSearch: true });
     await send("PNR 4521890765, 20 Dec");
@@ -126,6 +127,18 @@ describe("Smart search", () => {
 
     const reply = (await getFeed(user)).at(-1)!.reply;
     expect(reply).toMatchObject({ type: "recalled", answer: null });
+  });
+});
+
+describe("settings", () => {
+  it("keeps a UPI ID without touching the other choices", async () => {
+    await changeSettings(user, { morningSummary: false });
+    await changeSettings(user, { upiId: "sneha@okaxis" });
+    expect(await getSettings(user)).toEqual({
+      smartSearch: false,
+      morningSummary: false,
+      upiId: "sneha@okaxis",
+    });
   });
 });
 

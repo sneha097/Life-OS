@@ -31,7 +31,7 @@ passphrase --PBKDF2, 600,000 rounds--> wrapping key --unlocks--> data key --AES-
 
 - The server stores only scrambled text and a locked copy of the data key.
 - Each entry is tied to its own id, so entries can't be swapped or edited unnoticed.
-- The key stays in memory, and the locker closes after five quiet minutes or a refresh.
+- The key stays in memory, and the locker closes after five quiet minutes, a minute away from the app, or a refresh.
 - A forgotten passphrase can't be recovered.
 
 **Limits.** This has not had a security audit. The encryption code is delivered by the server, so someone who took over the server could change it. Use a dedicated password manager for bank logins.
@@ -41,6 +41,8 @@ passphrase --PBKDF2, 600,000 rounds--> wrapping key --unlocks--> data key --AES-
 The AI only copies words out of a message. Code turns "2k" into paise, and SQL works out every balance, so a balance can't be invented.
 
 Money that hasn't moved yet counts too: "Mummy ko 1000 dene hain" is "you owe Mummy ₹1,000" until it's paid back. Documents that expire, such as a passport, are reminded a month, a week and a day ahead. Each morning at 8, people with notifications on get one summary of what's due that day.
+
+A person's page can open WhatsApp with a polite "please pay me back" and the user's UPI ID. LIFE OS never sends it or touches the money: the user picks the chat and presses send.
 
 Reminders wait in Postgres, because QStash's free plan holds a message for 7 days at most. A daily job hands over the ones that are close, and QStash delivers each at its exact time: as a phone notification, or by email if the user has none turned on. Finished bills are skipped at delivery.
 

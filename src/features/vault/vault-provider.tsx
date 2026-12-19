@@ -21,6 +21,8 @@ interface Vault {
 
 const VaultContext = createContext<Vault | null>(null);
 const LOCK_AFTER_MS = 5 * 60_000;
+/** Leaving the app, or the phone sleeping, locks it sooner. */
+const LOCK_WHEN_AWAY_MS = 60_000;
 
 export function VaultProvider({ children }: { children: React.ReactNode }) {
   const [key, setKey] = useState<CryptoKey | null>(null);
@@ -37,12 +39,22 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     const timer = setInterval(() => {
       if (Date.now() - lastUsed > LOCK_AFTER_MS) lock();
     }, 5_000);
+    let leftAt: number | null = null;
+    const onVisibility = () => {
+      if (document.hidden) {
+        leftAt = Date.now();
+      } else if (leftAt !== null && Date.now() - leftAt > LOCK_WHEN_AWAY_MS) {
+        lock();
+      }
+    };
     window.addEventListener("pointerdown", onUse);
     window.addEventListener("keydown", onUse);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       clearInterval(timer);
       window.removeEventListener("pointerdown", onUse);
       window.removeEventListener("keydown", onUse);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [key, lock]);
 
