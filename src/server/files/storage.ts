@@ -59,3 +59,43 @@ export async function createFileLink(path: string): Promise<string | null> {
     .createSignedUrl(path, LINK_SECONDS);
   return data?.signedUrl ?? null;
 }
+
+/**
+ * Locker and diary photos, encrypted on the device before they arrive. This
+ * bucket only takes opaque bytes; nobody here can tell what's in them.
+ */
+const SEALED_BUCKET = "sealed";
+
+export function sealedPath(userId: string, itemId: string): string {
+  return `${userId}/${itemId}`;
+}
+
+export async function saveSealed(path: string, bytes: Uint8Array) {
+  const supabase = await createSupabaseClient();
+  const { error } = await supabase.storage
+    .from(SEALED_BUCKET)
+    .upload(path, bytes, { contentType: "application/octet-stream" });
+  if (error) throw new Error(`Upload failed: ${error.message}`);
+}
+
+export async function readSealed(path: string): Promise<Blob | null> {
+  const supabase = await createSupabaseClient();
+  const { data } = await supabase.storage.from(SEALED_BUCKET).download(path);
+  return data;
+}
+
+/** Missing files are fine: not every entry has a photo. */
+export async function removeSealed(paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  const supabase = await createSupabaseClient();
+  await supabase.storage.from(SEALED_BUCKET).remove(paths);
+}
+
+/** Every sealed photo in a person's folder, to remove them all at once. */
+export async function listSealed(userId: string): Promise<string[]> {
+  const supabase = await createSupabaseClient();
+  const { data } = await supabase.storage
+    .from(SEALED_BUCKET)
+    .list(userId, { limit: 1000 });
+  return (data ?? []).map((file) => `${userId}/${file.name}`);
+}

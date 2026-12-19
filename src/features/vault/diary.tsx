@@ -7,6 +7,9 @@ import { DEFAULT_TIME_ZONE } from "@/core/dates";
 import type { VaultHeader } from "@/core/vault/crypto";
 import type { SealedItem } from "@/server/services/vault";
 import { DeleteVaultItem } from "./delete-vault-item";
+import { SealedPhoto } from "./sealed-photo";
+import { PhotoPicker } from "./photo-picker";
+import { shrinkPhoto } from "@/features/desk/shrink-photo";
 import { saveItem, useOpenedItems } from "./items";
 import { VaultGate } from "./vault-gate";
 import { useVault } from "./vault-provider";
@@ -47,9 +50,21 @@ function OpenDiary({
             <h2 className="text-muted">{formatMoment(entry.createdAt)}</h2>
             <DeleteVaultItem id={entry.id} />
           </div>
-          <p className="font-hand text-xl leading-relaxed break-words whitespace-pre-wrap">
-            {entry.text}
-          </p>
+          {entry.photo && (
+            <SealedPhoto
+              vaultKey={vaultKey}
+              kind="diary"
+              id={entry.id}
+              photo={entry.photo}
+              alt={entry.text || "Diary photo"}
+              className="mt-2 max-h-96 w-full rounded-sm"
+            />
+          )}
+          {entry.text && (
+            <p className="font-hand text-xl leading-relaxed break-words whitespace-pre-wrap">
+              {entry.text}
+            </p>
+          )}
         </article>
       ))}
       <Button variant="secondary" onClick={lock}>
@@ -62,21 +77,26 @@ function OpenDiary({
 export function DiaryForm({
   vaultKey,
   defaultText = "",
+  defaultPhoto = null,
   onSaved,
 }: {
   vaultKey: CryptoKey;
   defaultText?: string;
+  defaultPhoto?: File | null;
   onSaved?: () => void;
 }) {
   const [text, setText] = useState(defaultText);
+  const [photo, setPhoto] = useState<File | null>(defaultPhoto);
   const [hasFailed, setHasFailed] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   function save() {
     startTransition(async () => {
       try {
-        await saveItem(vaultKey, "diary", { text: text.trim() });
+        const small = photo ? await shrinkPhoto(photo) : undefined;
+        await saveItem(vaultKey, "diary", { text: text.trim() }, small);
         setText("");
+        setPhoto(null);
         setHasFailed(false);
         onSaved?.();
       } catch {
@@ -93,17 +113,17 @@ export function DiaryForm({
           value={text}
           maxLength={10_000}
           rows={5}
-          required
           className="field-sizing-content min-h-40 w-full resize-none rounded-md border border-muted/60 bg-[repeating-linear-gradient(transparent_0_31px,var(--color-rule)_31px_32px)] bg-local px-3 font-hand text-xl leading-8"
           onChange={(event) => setText(event.target.value)}
         />
       </label>
+      <PhotoPicker photo={photo} onChange={setPhoto} />
       {hasFailed && (
         <p role="alert" className="font-semibold text-berry">
           That didn&apos;t save. Check your connection and try again.
         </p>
       )}
-      <Button type="submit" disabled={isPending || !text.trim()}>
+      <Button type="submit" disabled={isPending || (!text.trim() && !photo)}>
         Put in diary
       </Button>
     </form>

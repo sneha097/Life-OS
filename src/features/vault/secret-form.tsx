@@ -5,24 +5,33 @@ import { useState, useTransition } from "react";
 import { Button } from "@/components/button";
 import { TextField } from "@/components/text-field";
 import { checkSensitivity } from "@/core/memory/sensitive";
+import { shrinkPhoto } from "@/features/desk/shrink-photo";
 import { saveItem } from "./items";
+import { PhotoPicker } from "./photo-picker";
 
-/** Encrypts one secret on this device and saves it. */
+/**
+ * Encrypts one secret on this device and saves it. A photo, such as an ID
+ * card, can go with it or stand in for the secret.
+ */
 export function SecretForm({
   vaultKey,
   defaults = { name: "", secret: "" },
+  defaultPhoto = null,
   onSaved,
 }: {
   vaultKey: CryptoKey;
   defaults?: { name: string; secret: string };
+  defaultPhoto?: File | null;
   onSaved?: () => void;
 }) {
+  const [photo, setPhoto] = useState<File | null>(defaultPhoto);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function save(formData: FormData) {
     const name = String(formData.get("name")).trim();
     const secret = String(formData.get("secret"));
+    if (!secret && !photo) return setError("Write the secret or add a photo.");
     if (checkSensitivity(`${name} is ${secret}`) === "never") {
       return setError(
         "Please don't keep card numbers, CVVs, OTPs or payment PINs here.",
@@ -30,7 +39,9 @@ export function SecretForm({
     }
     startTransition(async () => {
       try {
-        await saveItem(vaultKey, "secret", { name, secret });
+        const small = photo ? await shrinkPhoto(photo) : undefined;
+        await saveItem(vaultKey, "secret", { name, secret }, small);
+        setPhoto(null);
         setError(null);
         onSaved?.();
       } catch {
@@ -64,9 +75,9 @@ export function SecretForm({
           maxLength={2000}
           autoComplete="off"
           spellCheck={false}
-          required
         />
       </div>
+      <PhotoPicker photo={photo} onChange={setPhoto} />
       {error && (
         <p role="alert" className="font-semibold text-berry">
           {error}

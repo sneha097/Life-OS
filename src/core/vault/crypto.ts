@@ -93,6 +93,35 @@ export async function open(
   return JSON.parse(new TextDecoder().decode(plain));
 }
 
+/** For a photo: the same lock as an entry, but for raw bytes. */
+export async function sealBytes(
+  key: CryptoKey,
+  bytes: Uint8Array,
+  context: string,
+): Promise<{ iv: string; data: Uint8Array }> {
+  const iv = randomBytes(12);
+  const data = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: encode(context) },
+    key,
+    bytes as BufferSource,
+  );
+  return { iv: toBase64(iv), data: new Uint8Array(data) };
+}
+
+/** Throws if the photo was changed or the key is wrong. */
+export async function openBytes(
+  key: CryptoKey,
+  data: ArrayBuffer,
+  iv: string,
+  context: string,
+): Promise<ArrayBuffer> {
+  return crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromBase64(iv), additionalData: encode(context) },
+    key,
+    data,
+  );
+}
+
 async function wrapDataKey(
   dataKey: Bytes,
   passphrase: string,

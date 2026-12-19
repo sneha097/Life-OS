@@ -10,6 +10,7 @@ import type { VaultHeader } from "@/core/vault/crypto";
 import type { SealedItem } from "@/server/services/vault";
 import { DeleteVaultItem } from "./delete-vault-item";
 import { type OpenedItem, useOpenedItems } from "./items";
+import { SealedPhoto } from "./sealed-photo";
 import { SecretForm } from "./secret-form";
 import { VaultGate } from "./vault-gate";
 import { useVault } from "./vault-provider";
@@ -66,7 +67,7 @@ function OpenLocker({
           ) : (
             <ul className="mt-2 divide-y divide-rule">
               {shown.map((item) => (
-                <SecretRow key={item.id} item={item} />
+                <SecretRow key={item.id} item={item} vaultKey={vaultKey} />
               ))}
               {shown.length === 0 && (
                 <li className="py-3">Nothing here matches that.</li>
@@ -87,21 +88,43 @@ function OpenLocker({
   );
 }
 
-function SecretRow({ item }: { item: OpenedItem<"secret"> }) {
+function SecretRow({
+  item,
+  vaultKey,
+}: {
+  item: OpenedItem<"secret">;
+  vaultKey: CryptoKey;
+}) {
   const [isShown, setIsShown] = useState(false);
   return (
-    <li className="flex flex-wrap items-center gap-x-4 py-2">
-      <div className="min-w-40 flex-1">
-        <p className="font-semibold break-words">{item.name}</p>
-        <p className="font-mono break-all">
-          {isShown ? item.secret : "••••••••"}
-        </p>
+    <li className="py-2">
+      <div className="flex flex-wrap items-center gap-x-4">
+        <div className="min-w-40 flex-1">
+          <p className="font-semibold break-words">{item.name}</p>
+          {item.secret && (
+            <p className="font-mono break-all">
+              {isShown ? item.secret : "••••••••"}
+            </p>
+          )}
+          {!item.secret && item.photo && <p className="text-muted">Photo</p>}
+        </div>
+        <Button variant="quiet" onClick={() => setIsShown(!isShown)}>
+          {isShown ? "Hide" : "Show"}
+        </Button>
+        {item.secret && <CopyButton value={item.secret} label="Copy" />}
+        <DeleteVaultItem id={item.id} />
       </div>
-      <Button variant="quiet" onClick={() => setIsShown(!isShown)}>
-        {isShown ? "Hide" : "Show"}
-      </Button>
-      <CopyButton value={item.secret} label="Copy" />
-      <DeleteVaultItem id={item.id} />
+      {/* Unlocked only when asked for, like the secret itself. */}
+      {isShown && item.photo && (
+        <SealedPhoto
+          vaultKey={vaultKey}
+          kind="secret"
+          id={item.id}
+          photo={item.photo}
+          alt={item.name}
+          className="mt-2 max-h-96 w-full rounded-sm"
+        />
+      )}
     </li>
   );
 }
