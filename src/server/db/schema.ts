@@ -11,6 +11,7 @@ import {
   pgEnum,
   pgPolicy,
   pgTable,
+  primaryKey,
   text,
   time,
   timestamp,
@@ -381,3 +382,19 @@ export const noteVectors = pgTable(
     ownRowsOnly("note_vectors"),
   ],
 );
+
+/**
+ * How many AI requests each person made each day, to keep costs fair. Only
+ * the server touches it: users can neither read nor reset their own count,
+ * so it has row-level security on and no policies at all.
+ */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    userId: userId(),
+    day: date({ mode: "string" }).notNull(),
+    kind: text({ enum: ["read", "bill", "ask", "index"] }).notNull(),
+    count: integer().notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day, t.kind] })],
+).enableRLS();

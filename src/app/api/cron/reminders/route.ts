@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { getDb } from "@/server/db/client";
 import { serverEnv } from "@/server/env";
 import { DEFAULT_TIME_ZONE } from "@/core/dates";
+import { clearOldUsage } from "@/server/ai/usage";
 import { getPushSender } from "@/server/push/send";
 import { sendMorningSummaries } from "@/server/reminders/morning";
 import { getPublisher } from "@/server/reminders/providers";
@@ -29,6 +30,7 @@ export async function GET(request: Request) {
       ? sendMorningSummaries(db, push, now, DEFAULT_TIME_ZONE)
       : { sent: 0, failed: 0 },
   ]);
+  await clearOldUsage(db, now);
   return Response.json({ reminders, morning });
 }
 

@@ -30,6 +30,8 @@ const NOTES_TO_READ = 8;
 export async function indexNotes(
   context: ServiceContext,
   smart: SmartSearch,
+  /** Says whether this many notes may still be sent today. */
+  allow: (count: number) => Promise<boolean> = async () => true,
 ): Promise<number> {
   const { db, userId } = context;
   const waiting = await asUser(db, userId, (tx) =>
@@ -53,7 +55,7 @@ export async function indexNotes(
       .orderBy(desc(inputs.receivedAt))
       .limit(BATCH),
   );
-  if (waiting.length === 0) return 0;
+  if (waiting.length === 0 || !(await allow(waiting.length))) return 0;
 
   const vectors = await smart.embedNotes(
     waiting.map(({ rawText, draft }) => forSearch(noteText(rawText, draft))),

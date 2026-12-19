@@ -10,6 +10,11 @@ import { parseAmount } from "@/core/money";
 import { getAiExtractor } from "@/server/ai/extract-with-ai";
 import { getAiBillReader } from "@/server/ai/read-bill-with-ai";
 import { getSmartSearch } from "@/server/ai/smart-search";
+import {
+  limitedBillReader,
+  limitedExtractor,
+  takeAiTurn,
+} from "@/server/ai/usage";
 import { readBill } from "@/server/files/read-bill";
 import {
   detectFileType,
@@ -70,7 +75,7 @@ export async function sendMessage(
   const sent = await inbox.submitMessage(
     context,
     message.data,
-    getAiExtractor(),
+    limitedExtractor(context, getAiExtractor()),
     chosenSchema.parse(chosen),
   );
   if (sent.intent === "recall") await askSmartly(context, sent.inputId);
@@ -82,6 +87,8 @@ export async function sendMessage(
 async function askSmartly(context: ServiceContext, inputId: string) {
   const smart = getSmartSearch();
   if (!smart || !(await getSettings(context)).smartSearch) return;
+  // Past today's limit, the word matches already saved are the answer.
+  if (!(await takeAiTurn(context, "ask"))) return;
   try {
     await askNotes(context, inputId, smart);
   } catch (error) {
@@ -174,7 +181,12 @@ export async function addPhoto(formData: FormData): Promise<ActionError> {
     // Storing and reading don't depend on each other, so do both at once.
     const [path, details] = await Promise.all([
       saveFile(context.userId, inputId, bytes, type),
-      readBill(bytes, type, today, getAiBillReader()),
+      readBill(
+        bytes,
+        type,
+        today,
+        limitedBillReader(context, getAiBillReader()),
+      ),
     ]);
     const name = words || file.name.slice(0, 120) || "Bill";
     await keepOrRemove(path, () =>
@@ -229,7 +241,8 @@ function finish(context: ServiceContext) {
     // New notes get their vectors here, for those who chose Smart search.
     const smart = getSmartSearch();
     if (smart && (await getSettings(context)).smartSearch) {
-      await indexNotes(context, smart).catch((error: Error) =>
+      const allow = (count: number) => takeAiTurn(context, "index", count);
+      await indexNotes(context, smart, allow).catch((error: Error) =>
         console.error("Indexing notes failed:", error.name),
       );
     }
