@@ -2,7 +2,7 @@
 
 **Stop texting yourself.** PNRs, passwords, bills, where you parked, who owes you: write it once in one box, in English or Hinglish, and LIFE OS puts it in the right place in your almirah. Ask for it when you need it.
 
-**Live:** https://your-real-address.vercel.app (try it without an account)
+**Live:** https://lifegrid-os.vercel.app/
 
 ![The front page: login, and a live trial below it](docs/screenshots/front.png)
 
