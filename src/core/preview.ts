@@ -1,6 +1,8 @@
 import { dateInTimeZone, DEFAULT_TIME_ZONE, formatDate } from "@/core/dates";
 import { extractWithRules } from "@/core/extraction/rules";
-import { formatPaise } from "@/core/money";
+import { formatPaise, parseAmount } from "@/core/money";
+import { splitEvenly } from "@/core/split";
+import type { Extraction } from "@/core/extraction/schema";
 import { movementLabel, MOVEMENTS } from "@/core/movements";
 import { describeRepeat } from "@/core/repeats";
 import { toDisplayName } from "@/core/resolution/match-person";
@@ -23,6 +25,7 @@ export interface Preview {
 export function previewMessage(message: string, now: Date): Preview | null {
   const extraction = extractWithRules(message);
   if (!extraction) return null;
+  if (extraction.intent === "split_bill") return previewSplit(extraction);
 
   const draft = {
     ...extraction,
@@ -93,3 +96,22 @@ const asks = (prompt: string): Preview => ({
   headline: "I'll ask",
   details: [prompt],
 });
+
+/** "Split 3 ways: Rahul and Priya owe you ₹800 each". */
+function previewSplit({ amountText, splitWith }: Extraction): Preview | null {
+  const totalPaise = amountText ? parseAmount(amountText) : null;
+  const names = (splitWith ?? []).map(toDisplayName);
+  if (!totalPaise || names.length === 0) return null;
+  const { yoursPaise, eachPaise } = splitEvenly(totalPaise, names.length);
+  const who =
+    names.length === 1
+      ? `${names[0]} owes`
+      : `${names.slice(0, -1).join(", ")} and ${names.at(-1)} owe`;
+  return {
+    headline: `Split ${names.length + 1} ways`,
+    details: [
+      `${who} you ${formatPaise(eachPaise)}${names.length > 1 ? " each" : ""}`,
+      `your share ${formatPaise(yoursPaise)}`,
+    ],
+  };
+}

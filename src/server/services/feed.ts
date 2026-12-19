@@ -1,10 +1,12 @@
 import "server-only";
+import { asc, eq, inArray } from "drizzle-orm";
 
 import type { BillDetails } from "@/core/bills/read-bill-text";
 import { parseAmount } from "@/core/money";
 import { toDisplayName } from "@/core/resolution/match-person";
 import type { Question } from "@/core/resolution/question";
 import { asUser, type Transaction } from "@/server/db/as-user";
+import { entities, transactions } from "@/server/db/schema";
 import type { Memory } from "@/core/memory/recall";
 import type { ServiceContext } from "./context";
 import { type Due, listDues } from "./dues";
@@ -34,6 +36,12 @@ export type Reply =
   | { type: "whats_due"; dues: Due[] }
   | { type: "remembered"; text: string }
   | { type: "recalled"; memories: Memory[]; answer: string | null }
+  | {
+      type: "split";
+      purpose: string | null;
+      yoursPaise: number;
+      owed: { name: string; amountPaise: number }[];
+    }
   | { type: "undone" }
   | { type: "message"; text: string };
 
@@ -84,6 +92,7 @@ export async function buildFeed(
 export type InputRow = Awaited<ReturnType<typeof listRecentInputs>>[number];
 
 interface Answers {
+  splits: Map<string, SplitParts>;
   ledgers: Map<string, PersonLedger>;
   balances: PersonBalance[];
   dues: Due[];
@@ -106,13 +115,17 @@ async function loadAnswers(
   const asksWhoOwes = rows.some(({ draft }) => draft?.intent === "who_owes");
 
   const recalledIds = rows.flatMap(({ draft }) => draft?.recalledIds ?? []);
+  const splitIds = rows.flatMap(({ id, draft, status }) =>
+    draft?.intent === "split_bill" && status !== "undone" ? [id] : [],
+  );
 
-  const [ledgers, balances, memories] = await Promise.all([
+  const [ledgers, balances, memories, splits] = await Promise.all([
     getPersonLedgers(tx, [...new Set(personIds)]),
     asksWhoOwes ? listBalances(tx) : [],
     getMemories(tx, context, [...new Set(recalledIds)]),
+    loadSplits(tx, splitIds),
   ]);
-  return { ledgers, balances, dues, memories };
+  return { splits, ledgers, balances, dues, memories };
 }
 
 function buildReply(row: InputRow, answers: Answers): Reply {
@@ -146,6 +159,9 @@ function buildReply(row: InputRow, answers: Answers): Reply {
       },
     };
   }
+
+  const split = answers.splits.get(row.id);
+  if (split) return { type: "split", purpose: draft.purpose, ...split };
 
   switch (draft.intent) {
     case "whats_due":
@@ -199,3 +215,38 @@ function buildReply(row: InputRow, answers: Answers): Reply {
 }
 
 const message = (text: string): Reply => ({ type: "message", text });
+
+interface SplitParts {
+  yoursPaise: number;
+  owed: { name: string; amountPaise: number }[];
+}
+
+/** The records a split made, read back so the reply always matches them. */
+async function loadSplits(
+  tx: Transaction,
+  inputIds: string[],
+): Promise<Map<string, SplitParts>> {
+  if (inputIds.length === 0) return new Map();
+  const rows = await tx
+    .select({
+      inputId: transactions.sourceInputId,
+      kind: transactions.kind,
+      amountPaise: transactions.amountPaise,
+      name: entities.displayName,
+    })
+    .from(transactions)
+    .leftJoin(entities, eq(entities.id, transactions.counterpartyId))
+    .where(inArray(transactions.sourceInputId, inputIds))
+    .orderBy(asc(transactions.createdAt));
+
+  const splits = new Map<string, SplitParts>();
+  for (const row of rows) {
+    const split = splits.get(row.inputId) ?? { yoursPaise: 0, owed: [] };
+    if (row.kind === "expense") split.yoursPaise += row.amountPaise;
+    else if (row.name) {
+      split.owed.push({ name: row.name, amountPaise: row.amountPaise });
+    }
+    splits.set(row.inputId, split);
+  }
+  return splits;
+}

@@ -32,6 +32,7 @@ export function readMessage(text: string, now: Date): Reading {
 
   switch (readWithoutAi(text).intent) {
     case "log_transaction":
+    case "split_bill":
       return { ...nothing, place: "money" };
     case "add_due":
       return { ...nothing, place: "bills" };

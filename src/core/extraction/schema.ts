@@ -12,6 +12,7 @@ export const INTENTS = [
   "recall",
   "future_plan",
   "multiple_amounts",
+  "split_bill",
   "unsupported",
 ] as const;
 
@@ -55,6 +56,13 @@ export const extractionSchema = z.object({
     .nullable()
     .describe(
       "Only for add_due. bill: money to pay. renewal: a document that expires, such as a passport, licence or insurance. task: anything else.",
+    ),
+  splitWith: z
+    .array(z.string().max(60))
+    .max(10)
+    .nullable()
+    .describe(
+      "Only for split_bill: the other people's names exactly as written, not the writer",
     ),
   repeats: z
     .enum(["monthly", "yearly"])
@@ -109,5 +117,6 @@ export const EMPTY_EXTRACTION: Extraction = {
   timeText: null,
   purpose: null,
   dueKind: null,
+  splitWith: null,
   repeats: null,
 };

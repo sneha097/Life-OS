@@ -17,6 +17,7 @@ Choose one intent:
 - whats_due: asks which bills or tasks are coming up.
 - future_plan: anything else that has NOT happened yet, such as money someone else will pay the writer.
 - multiple_amounts: describes more than one payment.
+- split_bill: the writer paid an amount to be shared equally with others. "Dinner 2400 with Rahul and Priya", "split 900 cab with Amit". Put the others in splitWith and what it was for in purpose.
 - unsupported: anything else.
 
 Choose a movement only if the message makes it clear, otherwise use null:

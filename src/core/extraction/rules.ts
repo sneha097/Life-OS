@@ -19,6 +19,8 @@ export function extractWithRules(message: string): Extraction | null {
   if (due) return due;
   const owed = matchOwed(text);
   if (owed) return owed;
+  const split = matchSplit(text);
+  if (split) return split;
   if (FUTURE.test(text)) return null;
 
   // Remove the date first, so "12/12" is never read as an amount.
@@ -334,6 +336,59 @@ function matchQuestion(text: string): Extraction | null {
         personName: person,
       };
     }
+  }
+  return null;
+}
+
+const SPLIT_WORD = /\b(?:split|baant\w*|divide\w*)\b/iu;
+const SPLIT_PEOPLE = [
+  // "Dinner 2400 with Rahul and Priya", "split 900 cab between me and Amit"
+  String.raw`^(?<before>.+?) (?:with|between) (?<names>[\p{L} ,&]+?)(?: (?:split|equally|split equally))?$`,
+  // "Dinner 2400 Rahul aur Priya ke saath split"
+  String.raw`^(?<before>.+?) (?<names>[\p{L} ,&]+?) (?:ke saath|ke sath)(?: (?:split|baant\w*))?$`,
+].map((pattern) => new RegExp(pattern, "iu"));
+/** The writer, when they name themselves among the people sharing. */
+const SELF = new Set(["me", "myself", "mujhe", "main", "mai"]);
+/** "Paid 500 with card and UPI" is how it was paid, not who shared it. */
+const PAID_WITH =
+  /\b(?:card|cash|upi|gpay|google pay|paytm|phonepe|credit|debit|wallet|netbanking|cheque|coupon|points)\b/iu;
+const NAME_JOINERS = /\s*(?:,|&|\band\b|\baur\b)\s*/iu;
+const SPLIT_FILLER =
+  /\b(?:split|baant\w*|divide\w*|equally|spent|paid|on|for|ke|liye)\b/giu;
+
+/**
+ * An amount shared equally with others. Two or more names are clearly a
+ * split; one name needs the word "split", since "paid 500 with Rahul" may not be.
+ */
+function matchSplit(text: string): Extraction | null {
+  const amounts = findAmounts(text);
+  if (amounts.length !== 1) return null;
+  const [amount] = amounts;
+  const sentence = tidy(cut(text, amount.start, amount.end, ` ${AMOUNT} `));
+
+  for (const pattern of SPLIT_PEOPLE) {
+    const groups = sentence.match(pattern)?.groups;
+    if (!groups || groups.names.includes(AMOUNT)) continue;
+    if (PAID_WITH.test(groups.names)) continue;
+    const names = groups.names
+      .split(NAME_JOINERS)
+      .filter((name) => name && !SELF.has(name.toLowerCase()));
+    const valid = names.map((name) => readName(name));
+    if (valid.some((name) => name === null || name === "invalid")) continue;
+    if (names.some((name) => name.split(" ").length > 2)) continue;
+    if (names.length === 0) continue;
+    if (names.length < 2 && !SPLIT_WORD.test(text)) continue;
+
+    const purpose = tidy(
+      groups.before.replace(AMOUNT, " ").replace(SPLIT_FILLER, " "),
+    );
+    return {
+      ...EMPTY_EXTRACTION,
+      intent: "split_bill",
+      amountText: amount.text,
+      purpose: purpose || null,
+      splitWith: names,
+    };
   }
   return null;
 }

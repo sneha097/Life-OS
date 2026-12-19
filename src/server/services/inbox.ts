@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import type { BillDetails } from "@/core/bills/read-bill-text";
-import { dateInTimeZone } from "@/core/dates";
+import { dateInTimeZone, type IsoDate } from "@/core/dates";
 import {
   type AiExtractor,
   extract,
@@ -11,9 +11,11 @@ import {
   readWithoutAi,
 } from "@/core/extraction/extract";
 import { type Draft, EMPTY_EXTRACTION } from "@/core/extraction/schema";
-import { findAmounts, formatPaise } from "@/core/money";
+import { findAmounts, formatPaise, parseAmount } from "@/core/money";
 import type { FileType } from "@/server/files/storage";
 import { MOVEMENTS } from "@/core/movements";
+import { matchPerson, toDisplayName } from "@/core/resolution/match-person";
+import { splitEvenly } from "@/core/split";
 import type { Question } from "@/core/resolution/question";
 import {
   applyAnswer,
@@ -270,6 +272,7 @@ function placeOf(intent: Draft["intent"]): MoveTarget | null {
     case "add_due":
       return "bills";
     case "log_transaction":
+    case "split_bill":
       return "money";
     default:
       return null;
@@ -484,6 +487,31 @@ async function interpret(
       return { draft, question: null };
     }
 
+    case "split_bill": {
+      const totalPaise = draft.amountText
+        ? parseAmount(draft.amountText)
+        : null;
+      const names = uniqueNames(draft.splitWith ?? []);
+      if (!totalPaise || names.length === 0) {
+        // Not enough to split: read it as a payment, which asks for the rest.
+        return interpret(tx, context, input, {
+          ...draft,
+          intent: "log_transaction",
+          movement: "expense",
+          direction: "out",
+          personName: names[0] ?? null,
+          splitWith: null,
+        });
+      }
+      await saveSplit(tx, context, input.id, {
+        totalPaise,
+        names,
+        purpose: draft.purpose,
+        occurredOn: dateInTimeZone(receivedAt, timeZone),
+      });
+      return { draft, question: null };
+    }
+
     case "person_history": {
       const person = resolveKnownPerson(draft, await listPeople(tx));
       if (person.status === "ask") return { draft, question: person.question };
@@ -503,6 +531,76 @@ async function interpret(
     default:
       return { draft, question: null };
   }
+}
+
+/**
+ * One message, several records: the writer's share as spending, and what each
+ * of the others now owes. Undo removes them all together.
+ */
+async function saveSplit(
+  tx: Transaction,
+  context: ServiceContext,
+  sourceInputId: string,
+  split: {
+    totalPaise: number;
+    names: string[];
+    purpose: string | null;
+    occurredOn: IsoDate;
+  },
+): Promise<void> {
+  const { userId } = context;
+  const { yoursPaise, eachPaise } = splitEvenly(
+    split.totalPaise,
+    split.names.length,
+  );
+  const people = await listPeople(tx);
+  const purpose = split.purpose ? toSentence(split.purpose) : "Split";
+  const base = { userId, sourceInputId, occurredOn: split.occurredOn };
+
+  if (yoursPaise > 0) {
+    await tx.insert(transactions).values({
+      ...base,
+      kind: "expense",
+      direction: "out",
+      amountPaise: yoursPaise,
+      purpose: `${purpose}, your share`,
+    });
+  }
+  if (eachPaise === 0) return;
+  for (const name of split.names) {
+    const match = matchPerson(name, people);
+    const counterpartyId = await savePerson(
+      tx,
+      userId,
+      match.status === "found"
+        ? { type: "existing", id: match.person.id, newAlias: null }
+        : { type: "create", displayName: toDisplayName(name) },
+    );
+    await tx.insert(transactions).values({
+      ...base,
+      counterpartyId,
+      kind: "owe",
+      direction: "out",
+      amountPaise: eachPaise,
+      purpose: `${purpose}, split`,
+    });
+  }
+}
+
+function uniqueNames(names: string[]): string[] {
+  const seen = new Set<string>();
+  return names
+    .map((name) => name.trim())
+    .filter((name) => {
+      const key = name.toLowerCase();
+      if (!name || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+function toSentence(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 async function saveTransaction(

@@ -9,6 +9,7 @@ import { MemoryList } from "@/features/shelf/memory-list";
 import { BillForm } from "./bill-form";
 import { ForgetButton } from "./forget-button";
 import { MoveMenu } from "./move-menu";
+import { formatPaise } from "@/core/money";
 import { QuestionCard } from "./question-card";
 import { SavedCard } from "./saved-card";
 import { UndoButton } from "./undo-button";
@@ -82,6 +83,30 @@ export function ReplyCard({ item, today }: { item: FeedItem; today: IsoDate }) {
           </div>
           {!item.isFile && <MoveMenu inputId={inputId} current="shelf" />}
         </>
+      );
+    case "split":
+      return (
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="font-semibold">
+              {reply.purpose ? `${reply.purpose}, s` : "S"}plit{" "}
+              {reply.owed.length + 1} ways
+            </p>
+            <ul className="mt-1">
+              {reply.owed.map(({ name, amountPaise }) => (
+                <li key={name}>
+                  {name} owes you{" "}
+                  <span className="amount">{formatPaise(amountPaise)}</span>
+                </li>
+              ))}
+              <li className="text-muted">
+                Your share, {formatPaise(reply.yoursPaise)}, is in this
+                month&apos;s spending.
+              </li>
+            </ul>
+          </div>
+          <UndoButton inputId={inputId} />
+        </div>
       );
     case "recalled":
       return reply.answer ? (
