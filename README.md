@@ -2,7 +2,7 @@
 
 **Stop texting yourself.** PNRs, passwords, bills, where you parked, who owes you: write it once in one box, in English or Hinglish, and LIFE OS puts it in the right place in your almirah. Ask for it when you need it.
 
-**Live:** https://lifegrid-os.vercel.app/
+**Live:** https://YOUR-APP.vercel.app (try it without an account)
 
 ![The front page: login, and a live trial below it](docs/screenshots/front.png)
 
@@ -60,6 +60,14 @@ flowchart LR
   ```
 
   Each entry is tied to its own id, so entries can't be swapped or changed unnoticed. The key stays in memory and locks after five quiet minutes, or a minute away from the app.
+
+- A forgotten passphrase doesn't lose anything, if email recovery is on. The browser adds a second lock on the data key with a random recovery key, which the server seals with its own secret. A login from an email link in the last 30 minutes unseals it. The browser opens the locker, sets a new passphrase and replaces the recovery key.
+
+  ```
+  recovery key --unlocks--> data key        (recovery key sealed on the server, AES-256-GCM)
+  ```
+
+- Pages load before they're tapped. The tab bar prefetches each page, recent pages are kept for a minute, and any save clears them. The proxy checks the login once and hands the result to the page in a signed header, so each request asks Supabase only once.
 
 - Row-level security on every table: each query runs as the signed-in user. Uploaded files sit in a private folder per user, opened through one-minute links.
 - Notes are sent to an AI only for Smart search, which is off until turned on. Turning it off deletes every vector.
@@ -124,4 +132,4 @@ npm run dev
 
 LIFE OS hasn't had a security audit. Its encryption code is delivered by the server, so someone who took over the server could change it. Use a dedicated password manager for bank logins.
 
-See the [privacy page](https://your-real-address.vercel.app/privacy) and [terms](https://your-real-address.vercel.app/terms).
+See the [privacy page](https://YOUR-APP.vercel.app/privacy) and [terms](https://YOUR-APP.vercel.app/terms).
