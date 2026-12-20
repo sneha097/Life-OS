@@ -11,7 +11,7 @@ import { buildFeed, type FeedItem } from "./feed";
 import { listRecentInputs } from "./inbox";
 import { getSpending, listBalances, type PersonBalance } from "./ledger";
 import { listShelf } from "./memories";
-import { getVaultHeader } from "./vault";
+import { getRecovery, getVaultHeader } from "./vault";
 
 export interface AlmirahView {
   /** Questions waiting for an answer, then the reply to the latest message. */
@@ -24,6 +24,7 @@ export interface AlmirahView {
   spentThisMonthPaise: number;
   /** Null until the user sets up their locker. */
   vaultHeader: VaultHeader | null;
+  hasRecovery: boolean;
   /** What a new person has done so far, for the Get started card. */
   setup: { hasSaved: boolean; hasLocker: boolean; hasReminders: boolean };
 }
@@ -41,19 +42,25 @@ export async function getAlmirah(
   const monthStart = `${today.slice(0, 7)}-01`;
 
   return asUser(db, userId, async (tx) => {
-    const [rows, shelf, dues, balances, spending, vaultHeader, devices] =
-      await Promise.all([
-        listRecentInputs(tx, RECENT_INPUTS),
-        listShelf(tx, context),
-        listDues(tx, now),
-        listBalances(tx),
-        getSpending(tx, monthStart),
-        getVaultHeader(tx),
-        tx
-          .select({ id: pushSubscriptions.id })
-          .from(pushSubscriptions)
-          .limit(1),
-      ]);
+    const [
+      rows,
+      shelf,
+      dues,
+      balances,
+      spending,
+      vaultHeader,
+      recovery,
+      devices,
+    ] = await Promise.all([
+      listRecentInputs(tx, RECENT_INPUTS),
+      listShelf(tx, context),
+      listDues(tx, now),
+      listBalances(tx),
+      getSpending(tx, monthStart),
+      getVaultHeader(tx),
+      getRecovery(tx),
+      tx.select({ id: pushSubscriptions.id }).from(pushSubscriptions).limit(1),
+    ]);
 
     const latest = rows.at(-1);
     const isFresh = (receivedAt: Date) =>
@@ -74,6 +81,7 @@ export async function getAlmirah(
       balances: balances.filter((person) => person.balancePaise !== 0),
       spentThisMonthPaise: spending.totalPaise,
       vaultHeader,
+      hasRecovery: recovery !== null,
       setup: {
         hasSaved: rows.length > 0,
         hasLocker: vaultHeader !== null,

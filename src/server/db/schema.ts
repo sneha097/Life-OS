@@ -297,6 +297,11 @@ export const vaults = pgTable(
     iterations: integer().notNull(),
     wrappedKey: text().notNull(),
     wrapIv: text().notNull(),
+    // Email recovery, when turned on: the second lock on the data key, and
+    // its key sealed with a secret only the server has.
+    recoveryWrappedKey: text(),
+    recoveryIv: text(),
+    recoverySealedKey: text(),
     createdAt: createdAt(),
   },
   () => [ownRowsOnly("vaults")],

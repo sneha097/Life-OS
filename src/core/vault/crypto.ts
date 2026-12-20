@@ -6,6 +6,12 @@
  *
  * Entries use a random data key instead of the passphrase itself, so a
  * passphrase change only has to re-lock one key, not every entry.
+ *
+ * Email recovery, if the user wants it, adds a second lock on the same data
+ * key, opened by a random recovery key. The server keeps that recovery key
+ * sealed and hands it back only after a fresh email link.
+ *
+ *   recovery key --unlocks--> data key
  */
 
 /** OWASP's recommendation for PBKDF2 with SHA-256. */
@@ -25,13 +31,74 @@ export interface Sealed {
   ciphertext: string;
 }
 
+/** The second lock. Useless without the recovery key. */
+export interface RecoveryLock {
+  wrappedKey: string;
+  iv: string;
+}
+
+/** A fresh second lock, and the key that opens it, for the server to seal. */
+export interface NewRecovery {
+  lock: RecoveryLock;
+  recoveryKey: string;
+}
+
 export async function createVault(
   passphrase: string,
-): Promise<{ header: VaultHeader; key: CryptoKey }> {
+  withRecovery = false,
+): Promise<{
+  header: VaultHeader;
+  key: CryptoKey;
+  recovery: NewRecovery | null;
+}> {
   const dataKey = randomBytes(32);
   return {
     header: await wrapDataKey(dataKey, passphrase),
     key: await importDataKey(dataKey),
+    recovery: withRecovery ? await makeRecovery(dataKey) : null,
+  };
+}
+
+/** Adds email recovery to a locker. Returns null when the passphrase is wrong. */
+export async function addRecovery(
+  passphrase: string,
+  header: VaultHeader,
+): Promise<NewRecovery | null> {
+  const dataKey = await unwrapDataKey(passphrase, header);
+  return dataKey && makeRecovery(dataKey);
+}
+
+/**
+ * Opens the locker with the recovery key and locks it with a new passphrase.
+ * The recovery key is replaced too, since it has now left the server.
+ * Returns null when the recovery key doesn't fit.
+ */
+export async function recoverVault(
+  recoveryKey: string,
+  lock: RecoveryLock,
+  newPassphrase: string,
+): Promise<{
+  header: VaultHeader;
+  key: CryptoKey;
+  recovery: NewRecovery;
+} | null> {
+  let dataKey: Bytes;
+  try {
+    const opener = await importRecoveryKey(fromBase64(recoveryKey));
+    dataKey = new Uint8Array(
+      await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: fromBase64(lock.iv), additionalData: RECOVERY },
+        opener,
+        fromBase64(lock.wrappedKey),
+      ),
+    );
+  } catch {
+    return null;
+  }
+  return {
+    header: await wrapDataKey(dataKey, newPassphrase),
+    key: await importDataKey(dataKey),
+    recovery: await makeRecovery(dataKey),
   };
 }
 
@@ -120,6 +187,31 @@ export async function openBytes(
     key,
     data,
   );
+}
+
+const RECOVERY = new TextEncoder().encode(
+  "recovery",
+) as Uint8Array<ArrayBuffer>;
+
+async function makeRecovery(dataKey: Bytes): Promise<NewRecovery> {
+  const recoveryKey = randomBytes(32);
+  const iv = randomBytes(12);
+  const wrapped = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: RECOVERY },
+    await importRecoveryKey(recoveryKey),
+    dataKey,
+  );
+  return {
+    lock: { wrappedKey: toBase64(new Uint8Array(wrapped)), iv: toBase64(iv) },
+    recoveryKey: toBase64(recoveryKey),
+  };
+}
+
+function importRecoveryKey(bytes: Bytes): Promise<CryptoKey> {
+  return crypto.subtle.importKey("raw", bytes, "AES-GCM", false, [
+    "encrypt",
+    "decrypt",
+  ]);
 }
 
 async function wrapDataKey(

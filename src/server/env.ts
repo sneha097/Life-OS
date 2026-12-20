@@ -15,6 +15,11 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
   REMINDER_FROM_EMAIL: z.string().default("LIFE OS <onboarding@resend.dev>"),
   CRON_SECRET: z.string().optional(),
+  // 32 random bytes in base64. Without it, locker recovery by email is off.
+  VAULT_RECOVERY_SECRET: z
+    .base64()
+    .refine((value) => atob(value).length === 32, "Must be 32 bytes")
+    .optional(),
   NEXT_PUBLIC_SITE_URL: z.url().default("http://localhost:3000"),
   AI_MODEL: z.string().min(1).default("gemini-3.1-flash-lite"),
   EMBEDDING_MODEL: z.string().min(1).default("gemini-embedding-001"),

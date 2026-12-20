@@ -10,23 +10,32 @@ import {
   unlockVault,
   type VaultHeader,
 } from "@/core/vault/crypto";
-import { createVaultAction, emptyVault } from "./actions";
+import { createVaultAction } from "./actions";
+import { ForgotPassphrase } from "./forgot-passphrase";
+import { FormError } from "./form-error";
+import type { RecoveryState } from "./recovery-state";
 import { useVault } from "./vault-provider";
 
 /** Shows its children only once the locker is open. */
 export function VaultGate({
   header,
+  recovery,
   children,
 }: {
   header: VaultHeader | null;
+  recovery: RecoveryState;
   children: (key: CryptoKey) => React.ReactNode;
 }) {
   const { key } = useVault();
   if (key && header) return children(key);
-  return header ? <UnlockForm header={header} /> : <SetupForm />;
+  return header ? (
+    <UnlockForm header={header} hasRecovery={recovery === "on"} />
+  ) : (
+    <SetupForm canRecover={recovery !== "unavailable"} />
+  );
 }
 
-function SetupForm() {
+function SetupForm({ canRecover }: { canRecover: boolean }) {
   const { setKey } = useVault();
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -41,8 +50,12 @@ function SetupForm() {
     }
     startTransition(async () => {
       try {
-        const { header, key } = await createVault(passphrase);
-        if (await createVaultAction(header)) setKey(key);
+        const withRecovery = canRecover && formData.get("recovery") === "on";
+        const { header, key, recovery } = await createVault(
+          passphrase,
+          withRecovery,
+        );
+        if (await createVaultAction(header, recovery)) setKey(key);
         else setError("You already have a key. Refresh the page to use it.");
       } catch {
         setError("That didn't save. Check your connection and try again.");
@@ -58,10 +71,12 @@ function SetupForm() {
         random words work well. Everything is scrambled on this device before
         it&apos;s saved, so nobody else can read it, not even us.
       </p>
-      <p className="max-w-prose font-semibold text-berry">
-        If you forget it, nobody can open your locker or diary again. Write it
-        down somewhere safe.
-      </p>
+      {!canRecover && (
+        <p className="max-w-prose font-semibold text-berry">
+          If you forget it, nobody can open your locker or diary again. Write it
+          down somewhere safe.
+        </p>
+      )}
       <TextField
         label="Passphrase"
         name="passphrase"
@@ -76,6 +91,26 @@ function SetupForm() {
         autoComplete="new-password"
         required
       />
+      {canRecover && (
+        <label className="flex max-w-prose gap-3 rounded-md bg-ink/5 p-3">
+          <input
+            type="checkbox"
+            name="recovery"
+            defaultChecked
+            className="mt-1 size-5 shrink-0 accent-leaf"
+          />
+          <span>
+            <span className="block font-semibold">
+              If I forget it, let me back in with a link to my email
+            </span>
+            <span className="text-muted">
+              Nothing is lost if you forget. To do this, LIFE OS keeps a spare
+              key, sealed, that only comes out after you open that link. Leave
+              this off if you&apos;d rather nobody could ever help you get in.
+            </span>
+          </span>
+        </label>
+      )}
       {error && <FormError>{error}</FormError>}
       <Button type="submit" disabled={isPending}>
         {isPending ? "Making your key…" : "Make my key"}
@@ -84,7 +119,13 @@ function SetupForm() {
   );
 }
 
-function UnlockForm({ header }: { header: VaultHeader }) {
+function UnlockForm({
+  header,
+  hasRecovery,
+}: {
+  header: VaultHeader;
+  hasRecovery: boolean;
+}) {
   const { setKey } = useVault();
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -113,55 +154,7 @@ function UnlockForm({ header }: { header: VaultHeader }) {
           {isPending ? "Opening…" : "Unlock"}
         </Button>
       </form>
-      <StartAgain />
+      <ForgotPassphrase hasRecovery={hasRecovery} />
     </div>
-  );
-}
-
-const CONFIRM_WORD = "EMPTY";
-
-function StartAgain() {
-  const [isPending, startTransition] = useTransition();
-  const [word, setWord] = useState("");
-  const [hasFailed, setHasFailed] = useState(false);
-
-  return (
-    <details>
-      <summary className="cursor-pointer text-muted">
-        I forgot my passphrase
-      </summary>
-      <div className="mt-2 space-y-3">
-        <p className="max-w-prose">
-          It can&apos;t be recovered. You can empty the locker and the diary and
-          make a new key. This deletes everything in both, for good.
-        </p>
-        <TextField
-          label={`Type ${CONFIRM_WORD} to confirm`}
-          value={word}
-          autoComplete="off"
-          onChange={(event) => setWord(event.target.value)}
-        />
-        {hasFailed && <FormError>That didn&apos;t work. Try again.</FormError>}
-        <Button
-          variant="secondary"
-          disabled={isPending || word !== CONFIRM_WORD}
-          onClick={() =>
-            startTransition(async () => {
-              await emptyVault().catch(() => setHasFailed(true));
-            })
-          }
-        >
-          Delete everything and start again
-        </Button>
-      </div>
-    </details>
-  );
-}
-
-function FormError({ children }: { children: React.ReactNode }) {
-  return (
-    <p role="alert" className="font-semibold text-berry">
-      {children}
-    </p>
   );
 }

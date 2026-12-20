@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { Slip } from "@/components/slip";
 import { ChangeKeyForm } from "@/features/account/change-key-form";
+import { RecoverySetting } from "@/features/account/recovery-setting";
 import { DeleteAccount } from "@/features/account/delete-account";
 import { LogOutButton } from "@/features/account/log-out-button";
 import { Notifications } from "@/features/account/notifications";
@@ -12,15 +13,16 @@ import { requireUser } from "@/server/auth/session";
 import { asUser } from "@/server/db/as-user";
 import { getServiceContext } from "@/server/services/context";
 import { readSettings } from "@/server/services/settings";
-import { getVaultHeader } from "@/server/services/vault";
+import { getRecovery, getVaultHeader } from "@/server/services/vault";
+import { isRecoveryAvailable } from "@/server/vault/recovery";
 
 export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountPage() {
   const { email } = await requireUser();
   const { db, userId } = await getServiceContext();
-  const [vaultHeader, settings] = await asUser(db, userId, (tx) =>
-    Promise.all([getVaultHeader(tx), readSettings(tx)]),
+  const [vaultHeader, recovery, settings] = await asUser(db, userId, (tx) =>
+    Promise.all([getVaultHeader(tx), getRecovery(tx), readSettings(tx)]),
   );
   const hasAi = Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY);
 
@@ -78,6 +80,12 @@ export default async function AccountPage() {
       {vaultHeader && (
         <Section title="Locker passphrase">
           <ChangeKeyForm header={vaultHeader} />
+        </Section>
+      )}
+
+      {vaultHeader && isRecoveryAvailable() && (
+        <Section title="If you forget your passphrase">
+          <RecoverySetting header={vaultHeader} isOn={recovery !== null} />
         </Section>
       )}
 

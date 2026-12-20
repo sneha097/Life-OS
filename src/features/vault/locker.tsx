@@ -12,18 +12,21 @@ import { DeleteVaultItem } from "./delete-vault-item";
 import { type OpenedItem, useOpenedItems } from "./items";
 import { SealedPhoto } from "./sealed-photo";
 import { SecretForm } from "./secret-form";
+import type { RecoveryState } from "./recovery-state";
 import { VaultGate } from "./vault-gate";
 import { useVault } from "./vault-provider";
 
 export function Locker({
   header,
+  recovery,
   items,
 }: {
   header: VaultHeader | null;
+  recovery: RecoveryState;
   items: SealedItem[];
 }) {
   return (
-    <VaultGate header={header}>
+    <VaultGate header={header} recovery={recovery}>
       {(key) => <OpenLocker vaultKey={key} items={items} />}
     </VaultGate>
   );

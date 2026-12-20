@@ -11,6 +11,7 @@ import { Today } from "@/features/almirah/today";
 import { getAlmirah } from "@/server/services/almirah";
 import { requireUser } from "@/server/auth/session";
 import { getServiceContext } from "@/server/services/context";
+import { recoveryState } from "@/server/vault/recovery";
 
 export const metadata: Metadata = { title: "Almirah" };
 
@@ -61,6 +62,7 @@ export default async function HomePage({
             <Composer
               initialText={initialText}
               vaultHeader={vaultHeader}
+              recovery={recoveryState(view.hasRecovery)}
               examples={examples.slice(0, 2)}
             />
             <GetStarted {...view.setup} />

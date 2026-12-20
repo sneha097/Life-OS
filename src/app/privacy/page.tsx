@@ -39,9 +39,17 @@ export default function PrivacyPage() {
               <li>
                 <strong>Your locker and diary,</strong> including their photos,
                 are encrypted on your device with a key made from your
-                passphrase. LIFE OS stores only the encrypted version. Nobody
-                running LIFE OS can read it, or recover it if you forget your
-                passphrase.
+                passphrase. LIFE OS stores only the encrypted version, and
+                can&apos;t read it.
+              </li>
+              <li>
+                <strong>Email recovery for the locker,</strong> if you leave it
+                on. Your device makes a spare key, and LIFE OS keeps it sealed
+                with a secret only the server has. It comes out only after you
+                open a link sent to your email. This means that someone with
+                full control of the server and your email could open your
+                locker. Turn it off in Account if you&apos;d rather nobody could
+                ever help you get back in.
               </li>
               <li>
                 <strong>Your choices:</strong> settings, your UPI ID if you add

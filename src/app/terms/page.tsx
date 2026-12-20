@@ -26,9 +26,10 @@ export default function TermsPage() {
             <ul>
               <li>You must be 18 or over.</li>
               <li>
-                Keep your password and locker passphrase to yourself. A
-                forgotten passphrase can&apos;t be recovered, and nor can the
-                locker and diary.
+                Keep your password and locker passphrase to yourself. If you
+                forget the passphrase, an email link gets you back in, but only
+                if email recovery is on. Without it, the locker and diary
+                can&apos;t be recovered.
               </li>
               <li>
                 Don&apos;t store card numbers, CVVs, OTPs or payment PINs. LIFE

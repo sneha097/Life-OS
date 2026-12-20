@@ -11,18 +11,21 @@ import { SealedPhoto } from "./sealed-photo";
 import { PhotoPicker } from "./photo-picker";
 import { shrinkPhoto } from "@/features/desk/shrink-photo";
 import { saveItem, useOpenedItems } from "./items";
+import type { RecoveryState } from "./recovery-state";
 import { VaultGate } from "./vault-gate";
 import { useVault } from "./vault-provider";
 
 export function Diary({
   header,
+  recovery,
   items,
 }: {
   header: VaultHeader | null;
+  recovery: RecoveryState;
   items: SealedItem[];
 }) {
   return (
-    <VaultGate header={header}>
+    <VaultGate header={header} recovery={recovery}>
       {(key) => <OpenDiary vaultKey={key} items={items} />}
     </VaultGate>
   );

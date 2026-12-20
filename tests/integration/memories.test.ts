@@ -94,6 +94,7 @@ it("won't replace a vault, which would lose what's inside", async () => {
   await destroyVault(user);
   expect(await getVaultPage(user, "diary")).toEqual({
     header: null,
+    hasRecovery: false,
     items: [],
   });
 });

@@ -3,6 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import type { RecoveryLock } from "@/core/vault/crypto";
+import { requireUser } from "@/server/auth/session";
+import { createSupabaseClient } from "@/server/auth/supabase";
+
 import {
   listSealed,
   MAX_FILE_BYTES,
@@ -12,20 +16,121 @@ import {
 } from "@/server/files/storage";
 import { getServiceContext } from "@/server/services/context";
 import * as vault from "@/server/services/vault";
-import { vaultHeaderSchema, vaultItemSchema } from "./schemas";
+import { asUser } from "@/server/db/as-user";
+import {
+  hasFreshEmailLink,
+  isRecoveryAvailable,
+  openRecoveryKey,
+  sealRecoveryKey,
+} from "@/server/vault/recovery";
+import {
+  newRecoverySchema,
+  vaultHeaderSchema,
+  vaultItemSchema,
+} from "./schemas";
 
 // Everything these receive is already encrypted. The passphrase never arrives.
+// The one exception is a recovery key, which the server seals at once.
+
+type NewRecovery = z.infer<typeof newRecoverySchema>;
 
 export async function createVaultAction(
   header: z.infer<typeof vaultHeaderSchema>,
+  recovery: NewRecovery | null = null,
 ): Promise<boolean> {
   const context = await getServiceContext();
   const isNew = await vault.saveVaultHeader(
     context,
     vaultHeaderSchema.parse(header),
+    recovery && isRecoveryAvailable()
+      ? toStored(context.userId, recovery)
+      : null,
   );
   revalidatePath("/", "layout");
   return isNew;
+}
+
+/** The browser made a second lock after checking the passphrase. */
+export async function turnOnRecovery(recovery: NewRecovery): Promise<boolean> {
+  const context = await getServiceContext();
+  if (!isRecoveryAvailable()) return false;
+  const isOn = await vault.setRecovery(
+    context,
+    toStored(context.userId, recovery),
+  );
+  revalidatePath("/", "layout");
+  return isOn;
+}
+
+export async function turnOffRecovery(): Promise<void> {
+  await vault.setRecovery(await getServiceContext(), null);
+  revalidatePath("/", "layout");
+}
+
+/** Emails a login link that brings the user back to the recovery page. */
+export async function sendRecoveryLink(): Promise<string | null> {
+  const { email } = await requireUser();
+  if (!email) return "Your account has no email address to send a link to.";
+  const supabase = await createSupabaseClient();
+  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: {
+      shouldCreateUser: false,
+      emailRedirectTo: `${site}/auth/locker`,
+    },
+  });
+  if (!error) return null;
+  return error.code === "over_email_send_rate_limit" ||
+    error.code === "over_request_rate_limit"
+    ? "A link was sent a moment ago. Wait a few minutes before asking again."
+    : "We couldn't send the email. Try again in a moment.";
+}
+
+export type OpenedRecovery =
+  | { status: "ready"; recoveryKey: string; lock: RecoveryLock }
+  | { status: "needs-link" }
+  | { status: "off" };
+
+/**
+ * Hands the recovery key to the browser, but only within half an hour of an
+ * email link. The browser opens the locker with it and picks a new passphrase.
+ */
+export async function openRecovery(): Promise<OpenedRecovery> {
+  const context = await getServiceContext();
+  const stored = await asUser(context.db, context.userId, vault.getRecovery);
+  if (!stored || !isRecoveryAvailable()) return { status: "off" };
+  if (!(await hasFreshEmailLink(context.userId))) {
+    return { status: "needs-link" };
+  }
+  return {
+    status: "ready",
+    recoveryKey: openRecoveryKey(context.userId, stored.sealedKey),
+    lock: stored.lock,
+  };
+}
+
+/** Saves the new passphrase lock and a new second lock. */
+export async function finishRecovery(
+  header: z.infer<typeof vaultHeaderSchema>,
+  recovery: NewRecovery,
+): Promise<boolean> {
+  const context = await getServiceContext();
+  if (!isRecoveryAvailable() || !(await hasFreshEmailLink(context.userId))) {
+    return false;
+  }
+  await vault.replaceAfterRecovery(
+    context,
+    vaultHeaderSchema.parse(header),
+    toStored(context.userId, recovery),
+  );
+  revalidatePath("/", "layout");
+  return true;
+}
+
+function toStored(userId: string, recovery: NewRecovery): vault.StoredRecovery {
+  const { lock, recoveryKey } = newRecoverySchema.parse(recovery);
+  return { lock, sealedKey: sealRecoveryKey(userId, recoveryKey) };
 }
 
 export async function addVaultItem(

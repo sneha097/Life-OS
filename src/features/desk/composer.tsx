@@ -20,6 +20,7 @@ import type { VaultHeader } from "@/core/vault/crypto";
 import { flyTo } from "@/features/almirah/fly-to";
 import { DiaryForm } from "@/features/vault/diary";
 import { SecretForm } from "@/features/vault/secret-form";
+import type { RecoveryState } from "@/features/vault/recovery-state";
 import { VaultGate } from "@/features/vault/vault-gate";
 import { useVault } from "@/features/vault/vault-provider";
 import { addPhoto, sendMessage } from "./actions";
@@ -57,11 +58,13 @@ type Private = { place: "locker" | "diary"; words: string; photo?: File };
 export function Composer({
   initialText = "",
   vaultHeader,
+  recovery,
   examples,
 }: {
   /** Filled in for the user to check and send, never sent by itself. */
   initialText?: string;
   vaultHeader: VaultHeader | null;
+  recovery: RecoveryState;
   /** Tapping one fills the box with `text`, so they see how to write it. */
   examples: { label: string; text: string }[];
 }) {
@@ -414,7 +417,7 @@ export function Composer({
               </span>{" "}
               It hasn&apos;t left this device yet.
             </p>
-            <VaultGate header={vaultHeader}>
+            <VaultGate header={vaultHeader} recovery={recovery}>
               {(key) =>
                 isPrivate.place === "locker" ? (
                   <SecretForm

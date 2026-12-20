@@ -9,6 +9,16 @@ export const vaultHeaderSchema = z.object({
   wrapIv: base64(32),
 });
 
+export const recoveryLockSchema = z.object({
+  wrappedKey: base64(128),
+  iv: base64(32),
+});
+
+export const newRecoverySchema = z.object({
+  lock: recoveryLockSchema,
+  recoveryKey: base64(64),
+});
+
 export const vaultItemSchema = z.object({
   id: z.uuid(),
   kind: z.enum(["secret", "diary"]),
