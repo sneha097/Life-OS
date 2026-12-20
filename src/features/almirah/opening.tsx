@@ -71,7 +71,7 @@ export function OpeningDoors() {
 }
 
 /** How long the locker or diary takes to open before the page changes. */
-const OPENING_MS = 750;
+const OPENING_MS = 480;
 
 /**
  * A link that plays its opening first: the dial spins and the handle turns,
@@ -93,10 +93,15 @@ export function OpeningLink({
   const router = useRouter();
   const [isOpening, setIsOpening] = useState(false);
 
+  // The page loads while the door turns, so it's ready when the door is open.
+  useEffect(() => {
+    router.prefetch(href);
+  }, [router, href]);
+
   // Coming back to the page shows it closed again.
   useEffect(() => {
     if (!isOpening) return;
-    const reset = setTimeout(() => setIsOpening(false), OPENING_MS + 1500);
+    const reset = setTimeout(() => setIsOpening(false), OPENING_MS + 1200);
     return () => clearTimeout(reset);
   }, [isOpening]);
 

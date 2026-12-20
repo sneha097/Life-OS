@@ -41,6 +41,8 @@ export function TabBar() {
           <li key={href}>
             <Link
               href={href}
+              // Each tab is loaded in the background, so tapping it is instant.
+              prefetch
               aria-current={pathname.startsWith(href) ? "page" : undefined}
               className="flex min-h-15 flex-col items-center justify-center gap-0.5 text-sm text-white focus-visible:-outline-offset-4 focus-visible:outline-brass aria-[current=page]:text-brass"
             >

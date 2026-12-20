@@ -24,6 +24,9 @@ const nextConfig: NextConfig = {
   experimental: {
     // Room for a 4 MB bill. Vercel's own limit is 4.5 MB.
     serverActions: { bodySizeLimit: "4.4mb" },
+    // A page seen in the last minute opens at once when you go back to it.
+    // Saving anything clears this, so nothing out of date is shown.
+    staleTimes: { dynamic: 60, static: 300 },
   },
   turbopack: {
     rules: {

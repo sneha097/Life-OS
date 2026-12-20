@@ -13,8 +13,12 @@ export function getDb(): Database {
   if (!globalStore.lifeOsDb) {
     const connection = postgres(serverEnv().DATABASE_URL, {
       max: 5,
-      idle_timeout: 20,
+      // Reconnecting costs several trips, so keep a quiet connection a while.
+      idle_timeout: 60,
+      connect_timeout: 10,
       prepare: false, // Supabase's transaction pooler has no prepared statements
+      // Skips a query for array types on every new connection: none are used.
+      fetch_types: false,
     });
     globalStore.lifeOsDb = drizzle(connection, {
       schema,

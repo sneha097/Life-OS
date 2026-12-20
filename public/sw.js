@@ -16,7 +16,13 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    Promise.all([
+      self.clients.claim(),
+      // Lets the page start loading while this worker wakes up.
+      self.registration.navigationPreload?.enable(),
+    ]),
+  );
 });
 
 self.addEventListener("fetch", (event) => {
@@ -30,11 +36,18 @@ self.addEventListener("fetch", (event) => {
   ) {
     event.respondWith(receiveShare(request));
   } else if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(() => caches.match("/offline.html")),
-    );
+    event.respondWith(openPage(event));
   }
 });
+
+/** The page from the network, started early if possible; the offline page if not. */
+async function openPage(event) {
+  try {
+    return (await event.preloadResponse) || (await fetch(event.request));
+  } catch {
+    return (await caches.match("/offline.html")) || Response.error();
+  }
+}
 
 /**
  * Keeps what was shared on this device until the app picks it up. It never goes

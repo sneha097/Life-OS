@@ -1,31 +1,25 @@
 import "server-only";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
+import { HANDOFF_HEADER, readHandoff, userFromClaims } from "./handoff";
 import { createSupabaseClient } from "./supabase";
 
-export interface CurrentUser {
-  id: string;
-  email: string | null;
-  /** From Google, when the user logged in with it. */
-  name: string | null;
-}
+export type { HandedUser as CurrentUser } from "./handoff";
 
 /**
  * Every page and server action that touches user data calls this. proxy.ts
- * redirects early for convenience; this is the real check.
+ * already checked the login and signed the result, so usually that's all we
+ * read. If it's missing, we check with Supabase ourselves.
  */
-export const requireUser = cache(async (): Promise<CurrentUser> => {
+export const requireUser = cache(async () => {
+  const handed = await readHandoff((await headers()).get(HANDOFF_HEADER));
+  if (handed) return handed;
+
   const supabase = await createSupabaseClient();
   const { data } = await supabase.auth.getClaims(); // verifies the signature
-
-  const claims = data?.claims;
-  if (!claims?.sub) redirect("/login");
-  const metadata = (claims.user_metadata ?? {}) as Record<string, unknown>;
-  const name = metadata.full_name ?? metadata.name;
-  return {
-    id: claims.sub,
-    email: claims.email ?? null,
-    name: typeof name === "string" && name.trim() ? name.trim() : null,
-  };
+  const user = data?.claims ? userFromClaims(data.claims) : null;
+  if (!user) redirect("/login");
+  return user;
 });

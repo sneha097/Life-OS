@@ -98,11 +98,11 @@ export function Almirah({ contents, canOpen }: AlmirahProps) {
                 className="p-3 @lg:p-4"
               >
                 <div className="perspective-[700px]">
-                  <div className="steel-panel flex h-36 origin-left items-center justify-center gap-5 rounded-sm outline-2 -outline-offset-8 outline-steel-dark transition-transform delay-500 duration-300 group-data-opening:transform-[rotateY(-38deg)]">
-                    <Dial className="w-20 transition-transform duration-500 ease-out group-data-opening:rotate-[300deg]" />
+                  <div className="steel-panel flex h-36 origin-left items-center justify-center gap-5 rounded-sm outline-2 -outline-offset-8 outline-steel-dark transition-transform delay-250 duration-200 group-data-opening:transform-[rotateY(-38deg)]">
+                    <Dial className="w-20 transition-transform duration-300 ease-out group-data-opening:rotate-[300deg]" />
                     <span
                       aria-hidden
-                      className="h-16 w-3 rounded-full bg-brass transition-transform delay-300 duration-200 group-data-opening:rotate-90"
+                      className="h-16 w-3 rounded-full bg-brass transition-transform delay-150 duration-150 group-data-opening:rotate-90"
                     />
                   </div>
                 </div>
@@ -266,7 +266,7 @@ function Diary() {
     <div aria-hidden className="relative h-36 w-28 perspective-[600px]">
       <span className="absolute right-6 -bottom-3 h-8 w-4 bg-brass [clip-path:polygon(0_0,100%_0,100%_100%,50%_75%,0_100%)]" />
       <div className="absolute inset-y-1 right-0 left-1 rounded-r-sm bg-paper bg-[repeating-linear-gradient(transparent_0_11px,#cfdcda_11px_12px)] bg-position-[0_18px]" />
-      <div className="absolute inset-0 origin-left rounded-[5px] bg-berry transition-transform duration-700 ease-in-out backface-visible group-data-opening:transform-[rotateY(-150deg)]">
+      <div className="absolute inset-0 origin-left rounded-[5px] bg-berry transition-transform duration-450 ease-in-out backface-visible group-data-opening:transform-[rotateY(-150deg)]">
         <span className="absolute inset-y-0 left-0 w-3 rounded-l-[5px] bg-[#7d0b2d]" />
         <span className="absolute top-6 right-5 left-7 h-7 rounded-xs bg-paper" />
         <span className="absolute inset-y-0 right-4 w-1.5 bg-[#4f071d]" />

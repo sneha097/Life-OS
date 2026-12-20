@@ -15,6 +15,7 @@ export function NavLink({
   return (
     <Link
       href={href}
+      prefetch
       aria-current={isCurrent ? "page" : undefined}
       className="px-1 py-2 font-semibold decoration-2 underline-offset-8 hover:underline aria-[current=page]:underline"
     >

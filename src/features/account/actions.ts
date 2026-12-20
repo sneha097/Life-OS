@@ -91,7 +91,7 @@ export async function saveUpiId(value: string): Promise<string | null> {
   }
   const context = await getServiceContext();
   await changeSettings(context, { upiId: upiId || null });
-  revalidatePath("/account");
+  revalidatePath("/", "layout");
   return null;
 }
 
@@ -101,5 +101,5 @@ export async function changeSetting(
 ): Promise<void> {
   const context = await getServiceContext();
   await changeSettings(context, settingsSchema.parse(changes));
-  revalidatePath("/account");
+  revalidatePath("/", "layout");
 }

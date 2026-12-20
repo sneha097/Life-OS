@@ -2,6 +2,11 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { supabaseConfig } from "@/server/auth/config";
+import {
+  HANDOFF_HEADER,
+  signHandoff,
+  userFromClaims,
+} from "@/server/auth/handoff";
 
 /** The /api routes check a signature or a secret instead of a login. */
 const PUBLIC_PATHS = [
@@ -9,6 +14,7 @@ const PUBLIC_PATHS = [
   "/login",
   "/auth/callback",
   "/auth/recover",
+  "/auth/locker",
   "/forgot-password",
   "/privacy",
   "/terms",
@@ -19,6 +25,8 @@ const PUBLIC_PATHS = [
 
 /** Keeps the session fresh and sends logged-out visitors to the login page. */
 export async function proxy(request: NextRequest) {
+  // Only this file may say who is logged in. Never trust the browser's copy.
+  request.headers.delete(HANDOFF_HEADER);
   let response = NextResponse.next({ request });
   const { url, publishableKey } = supabaseConfig();
 
@@ -51,7 +59,22 @@ export async function proxy(request: NextRequest) {
   if (data?.claims && (path === "/login" || path === "/")) {
     return redirectKeepingCookies("/home", request, response);
   }
-  return response;
+
+  // Pass the checked login on, so the page doesn't ask Supabase again.
+  const user = data?.claims ? userFromClaims(data.claims) : null;
+  const handoff = user ? await signHandoff(user) : null;
+  if (!handoff) return response;
+  request.headers.set(HANDOFF_HEADER, handoff);
+  return withRequest(request, response);
+}
+
+/** A fresh "carry on" response that sends the changed request headers along. */
+function withRequest(request: NextRequest, from: NextResponse) {
+  const next = NextResponse.next({ request });
+  for (const cookie of from.cookies.getAll()) next.cookies.set(cookie);
+  const cacheControl = from.headers.get("Cache-Control");
+  if (cacheControl) next.headers.set("Cache-Control", cacheControl);
+  return next;
 }
 
 function redirectKeepingCookies(
