@@ -189,6 +189,72 @@ export async function openBytes(
   );
 }
 
+/** A copy of the data key, locked by a secret from a passkey. */
+export interface PasskeyLock {
+  wrappedKey: string;
+  iv: string;
+}
+
+const PASSKEY = new TextEncoder().encode("passkey") as Uint8Array<ArrayBuffer>;
+
+/**
+ * Locks a copy of the data key with the secret a passkey gave back.
+ * Returns null when the passphrase is wrong.
+ */
+export async function lockForPasskey(
+  passphrase: string,
+  header: VaultHeader,
+  secret: Uint8Array<ArrayBuffer>,
+): Promise<PasskeyLock | null> {
+  const dataKey = await unwrapDataKey(passphrase, header);
+  if (!dataKey) return null;
+  const iv = randomBytes(12);
+  const wrapped = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: PASSKEY },
+    await passkeyWrappingKey(secret),
+    dataKey,
+  );
+  return { wrappedKey: toBase64(new Uint8Array(wrapped)), iv: toBase64(iv) };
+}
+
+/** Opens the locker with a passkey's secret. Null if it isn't the right one. */
+export async function openWithPasskey(
+  secret: Uint8Array<ArrayBuffer>,
+  lock: PasskeyLock,
+): Promise<CryptoKey | null> {
+  try {
+    const dataKey = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: fromBase64(lock.iv), additionalData: PASSKEY },
+      await passkeyWrappingKey(secret),
+      fromBase64(lock.wrappedKey),
+    );
+    return importDataKey(new Uint8Array(dataKey));
+  } catch {
+    return null;
+  }
+}
+
+/** The passkey's secret is random already. HKDF just shapes it into a key. */
+async function passkeyWrappingKey(
+  secret: Uint8Array<ArrayBuffer>,
+): Promise<CryptoKey> {
+  const base = await crypto.subtle.importKey("raw", secret, "HKDF", false, [
+    "deriveKey",
+  ]);
+  return crypto.subtle.deriveKey(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: new Uint8Array(32),
+      info: new TextEncoder().encode("life-os locker passkey"),
+    },
+    base,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
 const RECOVERY = new TextEncoder().encode(
   "recovery",
 ) as Uint8Array<ArrayBuffer>;

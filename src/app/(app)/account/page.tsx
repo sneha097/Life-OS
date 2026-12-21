@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 
 import { Slip } from "@/components/slip";
 import { ChangeKeyForm } from "@/features/account/change-key-form";
+import { PasskeySetting } from "@/features/account/passkey-setting";
 import { RecoverySetting } from "@/features/account/recovery-setting";
+import { formatDate } from "@/core/dates";
 import { DeleteAccount } from "@/features/account/delete-account";
 import { LogOutButton } from "@/features/account/log-out-button";
 import { Notifications } from "@/features/account/notifications";
@@ -13,16 +15,28 @@ import { requireUser } from "@/server/auth/session";
 import { asUser } from "@/server/db/as-user";
 import { getServiceContext } from "@/server/services/context";
 import { readSettings } from "@/server/services/settings";
-import { getRecovery, getVaultHeader } from "@/server/services/vault";
+import {
+  getRecovery,
+  getVaultHeader,
+  listPasskeys,
+} from "@/server/services/vault";
 import { isRecoveryAvailable } from "@/server/vault/recovery";
 
 export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountPage() {
-  const { email } = await requireUser();
+  const { email, name } = await requireUser();
   const { db, userId } = await getServiceContext();
-  const [vaultHeader, recovery, settings] = await asUser(db, userId, (tx) =>
-    Promise.all([getVaultHeader(tx), getRecovery(tx), readSettings(tx)]),
+  const [vaultHeader, recovery, settings, passkeys] = await asUser(
+    db,
+    userId,
+    (tx) =>
+      Promise.all([
+        getVaultHeader(tx),
+        getRecovery(tx),
+        readSettings(tx),
+        listPasskeys(tx),
+      ]),
   );
   const hasAi = Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY);
 
@@ -80,6 +94,21 @@ export default async function AccountPage() {
       {vaultHeader && (
         <Section title="Locker passphrase">
           <ChangeKeyForm header={vaultHeader} />
+        </Section>
+      )}
+
+      {vaultHeader && (
+        <Section title="Fingerprint or face unlock">
+          <PasskeySetting
+            header={vaultHeader}
+            email={email ?? "LIFE OS"}
+            name={name ?? email ?? "Me"}
+            passkeys={passkeys.map(({ id, label, createdAt }) => ({
+              id,
+              label,
+              addedOn: formatDate(createdAt.toISOString().slice(0, 10)),
+            }))}
+          />
         </Section>
       )}
 

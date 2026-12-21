@@ -13,6 +13,7 @@ import {
 import { createVaultAction } from "./actions";
 import { ForgotPassphrase } from "./forgot-passphrase";
 import { FormError } from "./form-error";
+import { PasskeyUnlock } from "./passkey-unlock";
 import type { RecoveryState } from "./recovery-state";
 import { useVault } from "./vault-provider";
 
@@ -141,6 +142,7 @@ function UnlockForm({
 
   return (
     <div className="space-y-3">
+      <PasskeyUnlock />
       <form action={unlock} className="space-y-3">
         <TextField
           label="Your locker passphrase"

@@ -24,6 +24,7 @@ import {
   sealRecoveryKey,
 } from "@/server/vault/recovery";
 import {
+  newPasskeySchema,
   newRecoverySchema,
   vaultHeaderSchema,
   vaultItemSchema,
@@ -171,4 +172,34 @@ export async function emptyVault(): Promise<void> {
   await removeSealed(await listSealed(context.userId));
   await vault.destroyVault(context);
   revalidatePath("/", "layout");
+}
+
+/** For the fingerprint button. The locked copies are useless without the device. */
+export async function listPasskeysAction(): Promise<
+  Pick<vault.StoredPasskey, "credentialId" | "salt" | "wrappedKey" | "iv">[]
+> {
+  const context = await getServiceContext();
+  const passkeys = await asUser(context.db, context.userId, vault.listPasskeys);
+  return passkeys.map(({ credentialId, salt, wrappedKey, iv }) => ({
+    credentialId,
+    salt,
+    wrappedKey,
+    iv,
+  }));
+}
+
+export async function addPasskeyAction(
+  passkey: z.infer<typeof newPasskeySchema>,
+): Promise<boolean> {
+  const added = await vault.addPasskey(
+    await getServiceContext(),
+    newPasskeySchema.parse(passkey),
+  );
+  revalidatePath("/account");
+  return added;
+}
+
+export async function removePasskeyAction(id: string): Promise<void> {
+  await vault.removePasskey(await getServiceContext(), z.uuid().parse(id));
+  revalidatePath("/account");
 }
