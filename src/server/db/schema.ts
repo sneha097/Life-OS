@@ -327,6 +327,33 @@ export const vaultItems = pgTable(
   ],
 );
 
+/**
+ * Fingerprint or face unlock for the locker. The passkey gives back a secret
+ * only that phone or laptop can make, which locks a copy of the data key.
+ * Without the device, this row is useless.
+ */
+export const vaultPasskeys = pgTable(
+  "vault_passkeys",
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => vaults.userId, { onDelete: "cascade" }),
+    credentialId: text().notNull(),
+    /** Sent to the passkey each time, so it gives back the same secret. */
+    salt: text().notNull(),
+    wrappedKey: text().notNull(),
+    iv: text().notNull(),
+    /** "Chrome on Windows", so people can tell their devices apart. */
+    label: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("vault_passkeys_credential_key").on(t.userId, t.credentialId),
+    ownRowsOnly("vault_passkeys"),
+  ],
+);
+
 /** A phone or browser that asked for notifications. */
 export const pushSubscriptions = pgTable(
   "push_subscriptions",
@@ -402,4 +429,97 @@ export const aiUsage = pgTable(
     count: integer().notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.userId, t.day, t.kind] })],
+).enableRLS();
+
+// Family space: notes and bills shared by a few people. Joining, leaving and
+// invites go through checked server code. What members can see is guarded by
+// row-level security, set up by hand in the family access migration.
+
+export const familyRole = pgEnum("family_role", ["owner", "member"]);
+
+export const families = pgTable("families", {
+  id: id(),
+  name: text().notNull(),
+  createdAt: createdAt(),
+}).enableRLS();
+
+export const familyMembers = pgTable(
+  "family_members",
+  {
+    familyId: uuid()
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    userId: userId(),
+    role: familyRole().notNull().default("member"),
+    /** What the family calls this person. */
+    name: text().notNull(),
+    joinedAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.familyId, t.userId] }),
+    // One family each keeps things simple to understand.
+    uniqueIndex("family_members_user_key").on(t.userId),
+  ],
+).enableRLS();
+
+/** Only the server reads these, so nobody can list someone else's codes. */
+export const familyInvites = pgTable("family_invites", {
+  id: id(),
+  familyId: uuid()
+    .notNull()
+    .references(() => families.id, { onDelete: "cascade" }),
+  /** The link holds the code. We keep only its hash. */
+  codeHash: text().notNull().unique(),
+  expiresAt: timestamp({ withTimezone: true }).notNull(),
+  usedAt: timestamp({ withTimezone: true }),
+  createdAt: createdAt(),
+}).enableRLS();
+
+const familyId = () =>
+  uuid()
+    .notNull()
+    .references(() => families.id, { onDelete: "cascade" });
+
+/** Whoever wrote it. Stays when they leave, so the note keeps its author. */
+const writtenBy = () =>
+  uuid().references(() => authUsers.id, { onDelete: "set null" });
+
+export const familyNotes = pgTable(
+  "family_notes",
+  {
+    id: id(),
+    familyId: familyId(),
+    text: text().notNull(),
+    addedBy: writtenBy(),
+    updatedBy: writtenBy(),
+    createdAt: createdAt(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("family_notes_family_idx").on(t.familyId, t.updatedAt),
+    check("family_notes_size", sql`length(${t.text}) between 1 and 2000`),
+  ],
+).enableRLS();
+
+export const familyBills = pgTable(
+  "family_bills",
+  {
+    id: id(),
+    familyId: familyId(),
+    title: text().notNull(),
+    amountPaise: bigint({ mode: "number" }),
+    dueOn: date({ mode: "string" }).notNull(),
+    /** Marking a monthly bill paid moves it to next month. */
+    repeats: repeatKind(),
+    addedBy: writtenBy(),
+    /** Who paid it last, and when. */
+    paidBy: writtenBy(),
+    paidAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("family_bills_family_idx").on(t.familyId, t.dueOn),
+    check("family_bills_amount_positive", sql`${t.amountPaise} > 0`),
+    check("family_bills_title_size", sql`length(${t.title}) between 1 and 200`),
+  ],
 ).enableRLS();

@@ -113,6 +113,20 @@
       "when": 1797760992405,
       "tag": "0015_vault_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797854180366,
+      "tag": "0016_family_and_passkeys",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797854183481,
+      "tag": "0017_family_access",
+      "breakpoints": true
     }
   ]
 }
