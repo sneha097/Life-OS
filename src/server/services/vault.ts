@@ -1,9 +1,9 @@
 import "server-only";
-import { desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 
 import type { RecoveryLock, Sealed, VaultHeader } from "@/core/vault/crypto";
 import { asUser, type Transaction } from "@/server/db/as-user";
-import { vaultItems, vaults } from "@/server/db/schema";
+import { vaultItems, vaultPasskeys, vaults } from "@/server/db/schema";
 import type { ServiceContext } from "./context";
 
 export type VaultItemKind = (typeof vaultItems.$inferSelect)["kind"];
@@ -161,5 +161,62 @@ export async function destroyVault(context: ServiceContext): Promise<void> {
   const { db, userId } = context;
   await asUser(db, userId, (tx) =>
     tx.delete(vaults).where(eq(vaults.userId, userId)),
+  );
+}
+
+/** A fingerprint or face unlock, with the data key still locked. */
+export interface StoredPasskey {
+  id: string;
+  credentialId: string;
+  salt: string;
+  wrappedKey: string;
+  iv: string;
+  label: string;
+  createdAt: Date;
+}
+
+export function listPasskeys(tx: Transaction): Promise<StoredPasskey[]> {
+  return tx
+    .select({
+      id: vaultPasskeys.id,
+      credentialId: vaultPasskeys.credentialId,
+      salt: vaultPasskeys.salt,
+      wrappedKey: vaultPasskeys.wrappedKey,
+      iv: vaultPasskeys.iv,
+      label: vaultPasskeys.label,
+      createdAt: vaultPasskeys.createdAt,
+    })
+    .from(vaultPasskeys)
+    .orderBy(asc(vaultPasskeys.createdAt));
+}
+
+/** Most people have a phone and a laptop. Ten is plenty. */
+const MAX_PASSKEYS = 10;
+
+export async function addPasskey(
+  context: ServiceContext,
+  passkey: Omit<StoredPasskey, "id" | "createdAt">,
+): Promise<boolean> {
+  const { db, userId } = context;
+  return asUser(db, userId, async (tx) => {
+    if ((await listPasskeys(tx)).length >= MAX_PASSKEYS) return false;
+    const added = await tx
+      .insert(vaultPasskeys)
+      .values({ userId, ...passkey })
+      .onConflictDoNothing()
+      .returning({ id: vaultPasskeys.id });
+    return added.length > 0;
+  });
+}
+
+export async function removePasskey(
+  context: ServiceContext,
+  id: string,
+): Promise<void> {
+  const { db, userId } = context;
+  await asUser(db, userId, (tx) =>
+    tx
+      .delete(vaultPasskeys)
+      .where(and(eq(vaultPasskeys.id, id), eq(vaultPasskeys.userId, userId))),
   );
 }

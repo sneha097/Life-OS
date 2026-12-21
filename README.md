@@ -21,7 +21,8 @@ Passport expires on 12 March 2028        ->  bills     reminded a month, a week 
 - **Shelf** for notes and photos, found again by asking. Notes can be edited.
 - **Bills** with repeat bills, renewals, phone reminders at the exact time, and a morning summary.
 - **Money** with a balance for each person, bill splitting, WhatsApp reminders with your UPI ID, and spending by category each month.
-- **Locker and diary,** encrypted on the device, with private photos.
+- **Locker and diary,** encrypted on the device, with private photos. Opens with a fingerprint or face, and a forgotten passphrase can be recovered by email.
+- **Family space:** bills and notes shared with up to 8 people, joined by a one-time WhatsApp link. Everyone's own locker, shelf and money stay private.
 - **Smart search** (optional): ask "when is my train?" and get an answer from your own notes, with the notes it came from.
 - **Works like an app:** installs on a phone, saves messages offline and sends them later, and logs in with Google.
 
@@ -70,6 +71,13 @@ flowchart LR
 - Pages load before they're tapped. The tab bar prefetches each page, recent pages are kept for a minute, and any save clears them. The proxy checks the login once and hands the result to the page in a signed header, so each request asks Supabase only once.
 
 - Row-level security on every table: each query runs as the signed-in user. Uploaded files sit in a private folder per user, opened through one-minute links.
+- Fingerprint unlock uses passkeys with the WebAuthn PRF extension. The passkey returns a secret only that device can produce, after a fingerprint or face check, and HKDF turns it into a key that locks a copy of the data key. The server stores only that locked copy.
+
+  ```
+  fingerprint --passkey PRF--> device secret --HKDF--> key --unlocks--> data key
+  ```
+
+- Family space splits the work on purpose. Joining, leaving and invites run in checked server code, because someone joining can't see the family yet. Shared notes and bills run as the signed-in user, and a row-level security rule (`family_id = my_family_id()`) lets only members read or write them. Invite links work once, for 7 days, and only their SHA-256 hash is stored.
 - Notes are sent to an AI only for Smart search, which is off until turned on. Turning it off deletes every vector.
 
 **Search by meaning (RAG)**

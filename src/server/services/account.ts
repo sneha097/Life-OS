@@ -13,6 +13,7 @@ import {
   vaults,
 } from "@/server/db/schema";
 import type { ServiceContext } from "./context";
+import { leaveFamily } from "./family";
 
 /** Everything the user saved. Locker and diary entries stay encrypted. */
 export async function exportData(context: ServiceContext) {
@@ -88,5 +89,7 @@ export async function listFilePaths(
  * this is system work, and it only ever uses the signed-in user's own id.
  */
 export async function deleteAccount(context: ServiceContext): Promise<void> {
+  // Hands the family space on to someone else first, if they run one.
+  await leaveFamily(context);
   await context.db.delete(authUsers).where(eq(authUsers.id, context.userId));
 }

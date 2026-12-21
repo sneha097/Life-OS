@@ -25,6 +25,7 @@ export default async function AppLayout({
           <span className="hidden sm:contents">
             <NavLink href="/home">Home</NavLink>
           </span>
+          <NavLink href="/family">Family</NavLink>
           <NavLink href="/history">History</NavLink>
           <NavLink href="/account">Account</NavLink>
         </nav>

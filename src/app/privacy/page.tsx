@@ -43,6 +43,17 @@ export default function PrivacyPage() {
                 can&apos;t read it.
               </li>
               <li>
+                <strong>Fingerprint or face unlock,</strong> if you set it up.
+                Your fingerprint never leaves your phone or laptop. The device
+                gives back a secret that locks a copy of your locker key, and we
+                store only that locked copy.
+              </li>
+              <li>
+                <strong>Your family space,</strong> if you start or join one:
+                its name, what each person is called there, and the notes and
+                bills you share. Everyone in it can see and change them.
+              </li>
+              <li>
                 <strong>Email recovery for the locker,</strong> if you leave it
                 on. Your device makes a spare key, and LIFE OS keeps it sealed
                 with a secret only the server has. It comes out only after you
