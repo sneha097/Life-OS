@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { DEMO_BLOCKED, isDemo } from "@/features/demo/guard";
 
 import { parseAmount } from "@/core/money";
 import { checkSensitivity } from "@/core/memory/sensitive";
@@ -53,6 +54,7 @@ export async function createFamilyAction(
 export async function createInviteAction(): Promise<
   { code: string } | { error: string }
 > {
+  if (await isDemo()) return { error: DEMO_BLOCKED };
   const result = await family.createInvite(await getServiceContext());
   return result.ok ? { code: result.code } : { error: REASONS[result.reason] };
 }
@@ -70,6 +72,7 @@ export async function joinFamilyAction(
 }
 
 export async function leaveFamilyAction(): Promise<void> {
+  if (await isDemo()) throw new Error(DEMO_BLOCKED);
   await family.leaveFamily(await getServiceContext());
   revalidatePath("/", "layout");
 }
@@ -77,6 +80,7 @@ export async function leaveFamilyAction(): Promise<void> {
 export async function removeMemberAction(
   memberId: string,
 ): Promise<string | null> {
+  if (await isDemo()) return DEMO_BLOCKED;
   return done(
     await family.removeMember(await getServiceContext(), id.parse(memberId)),
   );

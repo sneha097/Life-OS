@@ -1,5 +1,7 @@
 import { LoginCard, Promises } from "@/features/auth/login-card";
 import { TryIt } from "@/features/try-it/try-it";
+import { TryDemo } from "@/features/demo/try-demo";
+import { demoAccount } from "@/server/demo/demo";
 
 /**
  * The first thing a visitor sees: what LIFE OS is, the login, and below it
@@ -29,7 +31,10 @@ export default function FrontPage() {
           </p>
           <Promises className="mt-8 hidden lg:block" />
         </div>
-        <LoginCard />
+        <div className="space-y-6">
+          <LoginCard />
+          {demoAccount() && <TryDemo />}
+        </div>
       </section>
 
       <section

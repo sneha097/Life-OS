@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { DEMO_BLOCKED, isDemo } from "@/features/demo/guard";
 
 import { isUpiId } from "@/core/ask-back";
 
@@ -29,6 +30,8 @@ const deviceSchema = z.object({
 export async function turnOnNotifications(
   device: z.infer<typeof deviceSchema>,
 ): Promise<boolean> {
+  // Visitors' phones would all get each other's reminders.
+  if (await isDemo()) return false;
   const context = await getServiceContext();
   const target = deviceSchema.parse(device);
   const push = getPushSender();
@@ -56,6 +59,7 @@ export async function turnOffNotifications(endpoint: string): Promise<void> {
 export async function saveNewVaultHeader(
   header: z.infer<typeof vaultHeaderSchema>,
 ): Promise<void> {
+  if (await isDemo()) throw new Error(DEMO_BLOCKED);
   const context = await getServiceContext();
   await account.replaceVaultHeader(context, vaultHeaderSchema.parse(header));
   revalidatePath("/", "layout");
@@ -63,6 +67,7 @@ export async function saveNewVaultHeader(
 
 /** Returns false if it failed. On success it leaves for the front page. */
 export async function deleteMyAccount(): Promise<false> {
+  if (await isDemo()) return false;
   const context = await getServiceContext();
   try {
     // Files first: once the account is gone, nobody may remove them.

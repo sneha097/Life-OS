@@ -24,6 +24,7 @@ Passport expires on 12 March 2028        ->  bills     reminded a month, a week 
 - **Locker and diary,** encrypted on the device, with private photos. Opens with a fingerprint or face, and a forgotten passphrase can be recovered by email.
 - **Family space:** bills and notes shared with up to 8 people, joined by a one-time WhatsApp link. Everyone's own locker, shelf and money stay private.
 - **Smart search** (optional): ask "when is my train?" and get an answer from your own notes, with the notes it came from.
+- **A demo to look around:** "Explore with sample data" opens a shared account full of bills, money, notes, a locker and a family space. It resets every night.
 - **Works like an app:** installs on a phone, saves messages offline and sends them later, and logs in with Google.
 
 ![The almirah: the box on the left, everything put away on the right](docs/screenshots/home.png)

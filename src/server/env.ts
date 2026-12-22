@@ -15,6 +15,9 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
   REMINDER_FROM_EMAIL: z.string().default("LIFE OS <onboarding@resend.dev>"),
   CRON_SECRET: z.string().optional(),
+  // A shared account for visitors to look around. Without both, no demo button.
+  DEMO_EMAIL: z.email().optional(),
+  DEMO_PASSWORD: z.string().min(8).optional(),
   // 32 random bytes in base64. Without it, locker recovery by email is off.
   VAULT_RECOVERY_SECRET: z
     .base64()

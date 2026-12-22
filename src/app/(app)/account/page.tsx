@@ -21,11 +21,13 @@ import {
   listPasskeys,
 } from "@/server/services/vault";
 import { isRecoveryAvailable } from "@/server/vault/recovery";
+import { isDemoUser } from "@/server/demo/demo";
 
 export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountPage() {
   const { email, name } = await requireUser();
+  const isDemo = isDemoUser(email);
   const { db, userId } = await getServiceContext();
   const [vaultHeader, recovery, settings, passkeys] = await asUser(
     db,
@@ -43,6 +45,13 @@ export default async function AccountPage() {
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-4 py-6">
       <h1 className="display text-4xl">Account</h1>
+      {isDemo && (
+        <p className="max-w-prose rounded-md bg-brass/25 p-3">
+          This is the shared demo, so the locker key, fingerprint unlock,
+          recovery and deleting the account are hidden. Make your own account to
+          try them.
+        </p>
+      )}
 
       <Section title="On your phone">
         <InstallCard />
@@ -91,13 +100,13 @@ export default async function AccountPage() {
         </Section>
       )}
 
-      {vaultHeader && (
+      {vaultHeader && !isDemo && (
         <Section title="Locker passphrase">
           <ChangeKeyForm header={vaultHeader} />
         </Section>
       )}
 
-      {vaultHeader && (
+      {vaultHeader && !isDemo && (
         <Section title="Fingerprint or face unlock">
           <PasskeySetting
             header={vaultHeader}
@@ -112,7 +121,7 @@ export default async function AccountPage() {
         </Section>
       )}
 
-      {vaultHeader && isRecoveryAvailable() && (
+      {vaultHeader && isRecoveryAvailable() && !isDemo && (
         <Section title="If you forget your passphrase">
           <RecoverySetting header={vaultHeader} isOn={recovery !== null} />
         </Section>
@@ -135,9 +144,11 @@ export default async function AccountPage() {
       <Section title="Log out">
         <p className="mb-3 break-words">You&apos;re logged in as {email}.</p>
         <LogOutButton />
-        <div className="mt-5 border-t-2 border-dashed border-rule pt-4">
-          <DeleteAccount />
-        </div>
+        {!isDemo && (
+          <div className="mt-5 border-t-2 border-dashed border-rule pt-4">
+            <DeleteAccount />
+          </div>
+        )}
       </Section>
     </main>
   );

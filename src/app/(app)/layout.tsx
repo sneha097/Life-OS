@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { NavLink } from "@/components/nav-link";
 import { BackHome } from "@/features/app/back-home";
+import { DemoStrip } from "@/features/demo/demo-strip";
 import { RegisterWorker } from "@/features/app/register-worker";
 import { TabBar } from "@/features/app/tab-bar";
 import { VaultProvider } from "@/features/vault/vault-provider";
@@ -17,6 +18,7 @@ export default async function AppLayout({
   return (
     <VaultProvider>
       <RegisterWorker />
+      <DemoStrip />
       <header className="mx-auto flex w-full max-w-4xl items-center xl:max-w-6xl gap-5 px-4 py-3 sm:gap-7">
         <Link href="/home" className="display text-xl sm:text-2xl">
           LIFE OS

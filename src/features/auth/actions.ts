@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { DEMO_BLOCKED, isDemo } from "@/features/demo/guard";
 
 import { requireUser } from "@/server/auth/session";
 import { createSupabaseClient } from "@/server/auth/supabase";
@@ -95,6 +96,7 @@ export async function setNewPassword(
 ): Promise<AuthState> {
   const user = await requireUser();
   const email = user.email ?? "";
+  if (await isDemo()) return { email, error: DEMO_BLOCKED };
   const password = credentialsSchema.shape.password.safeParse(
     formData.get("password"),
   );

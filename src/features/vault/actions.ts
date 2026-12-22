@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { DEMO_BLOCKED, isDemo } from "@/features/demo/guard";
 
 import type { RecoveryLock } from "@/core/vault/crypto";
 import { requireUser } from "@/server/auth/session";
@@ -53,6 +54,7 @@ export async function createVaultAction(
 
 /** The browser made a second lock after checking the passphrase. */
 export async function turnOnRecovery(recovery: NewRecovery): Promise<boolean> {
+  if (await isDemo()) return false;
   const context = await getServiceContext();
   if (!isRecoveryAvailable()) return false;
   const isOn = await vault.setRecovery(
@@ -64,6 +66,7 @@ export async function turnOnRecovery(recovery: NewRecovery): Promise<boolean> {
 }
 
 export async function turnOffRecovery(): Promise<void> {
+  if (await isDemo()) throw new Error(DEMO_BLOCKED);
   await vault.setRecovery(await getServiceContext(), null);
   revalidatePath("/", "layout");
 }
@@ -71,6 +74,7 @@ export async function turnOffRecovery(): Promise<void> {
 /** Emails a login link that brings the user back to the recovery page. */
 export async function sendRecoveryLink(): Promise<string | null> {
   const { email } = await requireUser();
+  if (await isDemo()) return DEMO_BLOCKED;
   if (!email) return "Your account has no email address to send a link to.";
   const supabase = await createSupabaseClient();
   const site = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -168,6 +172,7 @@ export async function removeVaultItem(id: string): Promise<void> {
 }
 
 export async function emptyVault(): Promise<void> {
+  if (await isDemo()) throw new Error(DEMO_BLOCKED);
   const context = await getServiceContext();
   await removeSealed(await listSealed(context.userId));
   await vault.destroyVault(context);
@@ -191,6 +196,8 @@ export async function listPasskeysAction(): Promise<
 export async function addPasskeyAction(
   passkey: z.infer<typeof newPasskeySchema>,
 ): Promise<boolean> {
+  // A visitor's fingerprint would open the locker for no one else.
+  if (await isDemo()) return false;
   const added = await vault.addPasskey(
     await getServiceContext(),
     newPasskeySchema.parse(passkey),

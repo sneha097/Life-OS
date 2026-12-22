@@ -4,6 +4,7 @@ import { getDb } from "@/server/db/client";
 import { serverEnv } from "@/server/env";
 import { DEFAULT_TIME_ZONE } from "@/core/dates";
 import { clearOldUsage } from "@/server/ai/usage";
+import { resetDemoAccount } from "@/server/demo/demo";
 import { getPushSender } from "@/server/push/send";
 import { sendMorningSummaries } from "@/server/reminders/morning";
 import { getPublisher } from "@/server/reminders/providers";
@@ -31,7 +32,8 @@ export async function GET(request: Request) {
       : { sent: 0, failed: 0 },
   ]);
   await clearOldUsage(db, now);
-  return Response.json({ reminders, morning });
+  const demoReset = await resetDemoAccount(db, now);
+  return Response.json({ reminders, morning, demoReset });
 }
 
 function isSame(received: string, expected: string): boolean {
