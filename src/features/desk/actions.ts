@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
+import { SAVE_LIMIT_REACHED, takeSaveTurn } from "@/server/ai/usage";
 
 import { dateInTimeZone } from "@/core/dates";
 import { checkSensitivity } from "@/core/memory/sensitive";
@@ -65,6 +66,7 @@ export async function sendMessage(
   const context = await getServiceContext();
   const message = messageSchema.safeParse(text);
   if (!message.success) return "Write between 1 and 1,000 characters.";
+  if (!(await takeSaveTurn(context, "save"))) return SAVE_LIMIT_REACHED;
 
   // The browser checks this first. This is for when it somehow didn't.
   const sensitivity = checkSensitivity(message.data);
@@ -155,6 +157,7 @@ export async function addPhoto(formData: FormData): Promise<ActionError> {
   if (file.size > MAX_FILE_BYTES) {
     return "That file is over 4 MB. Try a photo, or a smaller PDF.";
   }
+  if (!(await takeSaveTurn(context, "upload"))) return SAVE_LIMIT_REACHED;
   const place = photoPlaceSchema.safeParse(formData.get("place"));
   const caption = captionSchema.safeParse(formData.get("caption") ?? "");
   if (!place.success || !caption.success) return "Write a shorter note.";

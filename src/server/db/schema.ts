@@ -425,7 +425,10 @@ export const aiUsage = pgTable(
   {
     userId: userId(),
     day: date({ mode: "string" }).notNull(),
-    kind: text({ enum: ["read", "bill", "ask", "index"] }).notNull(),
+    // AI calls, plus saves and uploads, which are capped too.
+    kind: text({
+      enum: ["read", "bill", "ask", "index", "save", "upload"],
+    }).notNull(),
     count: integer().notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.userId, t.day, t.kind] })],

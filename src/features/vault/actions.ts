@@ -2,6 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+
+import { siteUrl } from "@/core/site";
+import { SAVE_LIMIT_REACHED, takeSaveTurn } from "@/server/ai/usage";
 import { DEMO_BLOCKED, isDemo } from "@/features/demo/guard";
 
 import type { RecoveryLock } from "@/core/vault/crypto";
@@ -77,7 +80,7 @@ export async function sendRecoveryLink(): Promise<string | null> {
   if (await isDemo()) return DEMO_BLOCKED;
   if (!email) return "Your account has no email address to send a link to.";
   const supabase = await createSupabaseClient();
-  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const site = siteUrl();
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: {
@@ -142,6 +145,9 @@ export async function addVaultItem(
   item: z.infer<typeof vaultItemSchema>,
 ): Promise<void> {
   const context = await getServiceContext();
+  if (!(await takeSaveTurn(context, "save"))) {
+    throw new Error(SAVE_LIMIT_REACHED);
+  }
   await vault.saveVaultItem(context, vaultItemSchema.parse(item));
   revalidatePath("/", "layout");
 }
@@ -156,6 +162,9 @@ export async function uploadSealedPhoto(formData: FormData): Promise<void> {
   const file = formData.get("file");
   if (!(file instanceof Blob) || file.size > MAX_FILE_BYTES + 64) {
     throw new Error("That photo is too large.");
+  }
+  if (!(await takeSaveTurn(context, "upload"))) {
+    throw new Error(SAVE_LIMIT_REACHED);
   }
   await saveSealed(
     sealedPath(context.userId, id),

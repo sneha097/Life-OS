@@ -25,6 +25,30 @@ export const DAILY_LIMITS = {
 
 export type AiKind = keyof typeof DAILY_LIMITS;
 
+/**
+ * What one person may save each day. Far above real use, it stops a script
+ * or a busy demo from filling the database.
+ */
+export const DAILY_SAVE_LIMITS = {
+  /** Messages, notes, locker entries, family notes and bills. */
+  save: 400,
+  /** Photos and PDFs. */
+  upload: 60,
+} as const;
+
+export type SaveKind = keyof typeof DAILY_SAVE_LIMITS;
+
+export const SAVE_LIMIT_REACHED =
+  "You've saved a lot today. Try again tomorrow, or write to us if you need more.";
+
+/** Counts one save and says whether it's allowed. */
+export async function takeSaveTurn(
+  context: ServiceContext,
+  kind: SaveKind,
+): Promise<boolean> {
+  return (await countTurn(context, kind, 1)) <= DAILY_SAVE_LIMITS[kind];
+}
+
 /** Shown when a limit stops something the user asked for. */
 export const LIMIT_REACHED = "AiLimitReached";
 
@@ -37,6 +61,14 @@ export async function takeAiTurn(
   kind: AiKind,
   amount = 1,
 ): Promise<boolean> {
+  return (await countTurn(context, kind, amount)) <= DAILY_LIMITS[kind];
+}
+
+async function countTurn(
+  context: ServiceContext,
+  kind: AiKind | SaveKind,
+  amount: number,
+): Promise<number> {
   const { db, userId, now, timeZone } = context;
   const day = dateInTimeZone(now, timeZone);
   const [row] = await db
@@ -47,7 +79,7 @@ export async function takeAiTurn(
       set: { count: sql`${aiUsage.count} + ${amount}` },
     })
     .returning({ count: aiUsage.count });
-  return row.count <= DAILY_LIMITS[kind];
+  return row.count;
 }
 
 /** The AI reader, but only while today's limit lasts. */

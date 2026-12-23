@@ -14,6 +14,7 @@ export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
  * The app connects as a powerful database user that skips RLS. Every query on
  * user data must go through here. Both settings end with the transaction, so
  * they can't leak to the next request that uses the same connection.
+ * Neither can the time limit.
  */
 export function asUser<T>(
   db: Database,
@@ -30,7 +31,9 @@ export function asUser<T>(
     await tx.execute(
       sql.raw(
         `select set_config('request.jwt.claims', '${claims}', true), ` +
-          `set_config('role', 'authenticated', true)`,
+          `set_config('role', 'authenticated', true), ` +
+          // A stuck query gives up instead of holding a connection forever.
+          `set_config('statement_timeout', '8s', true)`,
       ),
     );
     return work(tx);

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { SAVE_LIMIT_REACHED, takeSaveTurn } from "@/server/ai/usage";
 import { DEMO_BLOCKED, isDemo } from "@/features/demo/guard";
 
 import { parseAmount } from "@/core/money";
@@ -91,7 +92,9 @@ export async function addFamilyNoteAction(
 ): Promise<string | null> {
   const words = noteText.parse(text);
   if (isSecret(words)) return SHARED_SECRET;
-  const added = await family.addFamilyNote(await getServiceContext(), words);
+  const context = await getServiceContext();
+  if (!(await takeSaveTurn(context, "save"))) return SAVE_LIMIT_REACHED;
+  const added = await family.addFamilyNote(context, words);
   revalidatePath("/family");
   return added ? null : "You're not in a family space any more.";
 }
@@ -127,11 +130,13 @@ export async function addFamilyBillAction(
   input: z.infer<typeof billInput>,
 ): Promise<string | null> {
   const bill = billInput.parse(input);
+  const context = await getServiceContext();
+  if (!(await takeSaveTurn(context, "save"))) return SAVE_LIMIT_REACHED;
   const amountPaise = bill.amount ? parseAmount(bill.amount) : null;
   if (bill.amount && !amountPaise) {
     return "Write the amount as a number, like 1200 or 1.5k.";
   }
-  const added = await family.addFamilyBill(await getServiceContext(), {
+  const added = await family.addFamilyBill(context, {
     title: bill.title,
     amountPaise,
     dueOn: bill.dueOn,
