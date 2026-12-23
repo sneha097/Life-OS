@@ -12,6 +12,7 @@ import { getAlmirah } from "@/server/services/almirah";
 import { requireUser } from "@/server/auth/session";
 import { getServiceContext } from "@/server/services/context";
 import { recoveryState } from "@/server/vault/recovery";
+import { isDemoUser } from "@/server/demo/demo";
 
 export const metadata: Metadata = { title: "Almirah" };
 
@@ -65,7 +66,7 @@ export default async function HomePage({
               recovery={recoveryState(view.hasRecovery)}
               examples={examples.slice(0, 2)}
             />
-            <GetStarted {...view.setup} />
+            {!isDemoUser(user.email) && <GetStarted {...view.setup} />}
             <Today today={today} {...view.today} />
             {view.slips.length > 0 && (
               <div className="mt-5">

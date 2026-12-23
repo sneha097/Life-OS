@@ -1,6 +1,5 @@
 @import "tailwindcss";
-@import "@fontsource-variable/anek-latin/standard.css";
-@import "@fontsource/kalam/400.css";
+@import "./fonts.css";
 
 /*
  * A steel almirah against a lime-washed wall.

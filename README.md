@@ -2,7 +2,7 @@
 
 **Stop texting yourself.** PNRs, passwords, bills, where you parked, who owes you: write it once in one box, in English or Hinglish, and LIFE OS puts it in the right place in your almirah. Ask for it when you need it.
 
-**Live:** https://YOUR-APP.vercel.app (try it without an account)
+**Live:** [lifegrid-os.vercel.app](https://lifegrid-os.vercel.app). Press **Explore with sample data** to look around without signing up.
 
 ![The front page: login, and a live trial below it](docs/screenshots/front.png)
 
@@ -72,6 +72,9 @@ flowchart LR
 - Pages load before they're tapped. The tab bar prefetches each page, recent pages are kept for a minute, and any save clears them. The proxy checks the login once and hands the result to the page in a signed header, so each request asks Supabase only once.
 
 - Row-level security on every table: each query runs as the signed-in user. Uploaded files sit in a private folder per user, opened through one-minute links.
+- A strict Content Security Policy, made fresh for every request with a nonce. Only scripts carrying that nonce, or loaded by them, can run, so injected code can't read an unlocked locker. HSTS, Permissions-Policy and no framing are set too.
+- Daily limits per person: AI calls fall back to the rules past their limit, and saves and uploads are capped, so a script or a busy demo can't fill the database. Every query has an 8-second limit.
+- Server errors are logged as one JSON line with the page and error kind, never what the user wrote.
 - Fingerprint unlock uses passkeys with the WebAuthn PRF extension. The passkey returns a secret only that device can produce, after a fingerprint or face check, and HKDF turns it into a key that locks a copy of the data key. The server stores only that locked copy.
 
   ```
@@ -141,4 +144,4 @@ npm run dev
 
 LIFE OS hasn't had a security audit. Its encryption code is delivered by the server, so someone who took over the server could change it. Use a dedicated password manager for bank logins.
 
-See the [privacy page](https://YOUR-APP.vercel.app/privacy) and [terms](https://YOUR-APP.vercel.app/terms).
+See the [privacy page](https://lifegrid-os.vercel.app/privacy) and [terms](https://lifegrid-os.vercel.app/terms).
