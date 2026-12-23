@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
 
+import "@/core/zod-setup";
+
 import { open, openBytes, seal, sealBytes } from "@/core/vault/crypto";
 import type { SealedItem, VaultItemKind } from "@/server/services/vault";
 import { addVaultItem, removeVaultItem, uploadSealedPhoto } from "./actions";

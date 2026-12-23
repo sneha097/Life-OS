@@ -1,18 +1,22 @@
 import type { NextConfig } from "next";
 
-/**
- * Other sites can't show LIFE OS in a frame. They learn only our address,
- * never which page you were on. Google's button needs that address.
- */
-const SECURITY_HEADERS = [
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-];
+import { STATIC_SECURITY_HEADERS } from "./src/server/security/headers";
+
+// The Content-Security-Policy is set per request in src/proxy.ts, with a nonce.
 
 const nextConfig: NextConfig = {
   headers: async () => [
-    { source: "/(.*)", headers: SECURITY_HEADERS },
+    { source: "/(.*)", headers: STATIC_SECURITY_HEADERS },
+    // Font files never change under the same name, so browsers keep them.
+    {
+      source: "/fonts/:file*",
+      headers: [
+        {
+          key: "Cache-Control",
+          value: "public, max-age=31536000, immutable",
+        },
+      ],
+    },
     // Phones should pick up a new worker straight away.
     {
       source: "/sw.js",

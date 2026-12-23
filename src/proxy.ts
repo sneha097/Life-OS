@@ -7,6 +7,7 @@ import {
   signHandoff,
   userFromClaims,
 } from "@/server/auth/handoff";
+import { contentSecurityPolicy, newNonce } from "@/server/security/headers";
 
 /** The /api routes check a signature or a secret instead of a login. */
 const PUBLIC_PATHS = [
@@ -23,8 +24,26 @@ const PUBLIC_PATHS = [
   "/api/cron/reminders",
 ];
 
-/** Keeps the session fresh and sends logged-out visitors to the login page. */
+/**
+ * Every page gets a fresh security policy. Next.js reads the nonce from the
+ * request and puts it on its own scripts. Our root layout does the same.
+ */
 export async function proxy(request: NextRequest) {
+  const nonce = newNonce();
+  const policy = contentSecurityPolicy(
+    nonce,
+    process.env.NODE_ENV === "development",
+  );
+  request.headers.set("x-nonce", nonce);
+  request.headers.set("Content-Security-Policy", policy);
+
+  const response = await checkLogin(request);
+  response.headers.set("Content-Security-Policy", policy);
+  return response;
+}
+
+/** Keeps the session fresh and sends logged-out visitors to the login page. */
+async function checkLogin(request: NextRequest) {
   // Only this file may say who is logged in. Never trust the browser's copy.
   request.headers.delete(HANDOFF_HEADER);
   let response = NextResponse.next({ request });
@@ -90,6 +109,6 @@ function redirectKeepingCookies(
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|offline.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|offline.html|robots.txt|sitemap.xml|opengraph-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2)$).*)",
   ],
 };
